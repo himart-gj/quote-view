@@ -112,7 +112,7 @@ const MultiModeTabSwitcherBanner: React.FC<MultiModeTabSwitcherBannerProps> = ({
         sub:
           subSurplus.isSurplusZone || subSum.finalTotalFee <= 0
             ? subSum.totalTermSurplus > 0
-              ? `총 +${subSum.totalTermSurplus.toLocaleString()}원 초과 혜택`
+              ? `총 +${subSum.totalTermSurplus.toLocaleString()}원 초과 입금분`
               : '총 체감 0원'
             : `총 체감 ${subSum.finalTotalFee.toLocaleString()}원`,
       };
@@ -565,8 +565,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
         : originSubAffiliateCard.tiers.find(
             (t) => t.id === originCleanPlan.selectedCardTierId
           ) || originSubAffiliateCard.tiers[0];
-    if (!activeTier || !simState.countPreedTowardCardSpend) return null;
-    if (simState.hiPlusPayoutMethod === 'bank_bank') return null;
+    if (!activeTier) return null;
     return recommendCardSpendHiPlusCounts(
       activeTier.minSpendAmount,
       maxSubAccountsAvailable
@@ -911,7 +910,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                   simState.quoteMode === 'subscription'
                     ? sSurplus.isSurplusZone || sSum.finalTotalFee <= 0
                       ? sSum.totalTermSurplus > 0
-                        ? `총 +${sSum.totalTermSurplus.toLocaleString()}원 초과 혜택`
+                        ? `총 +${sSum.totalTermSurplus.toLocaleString()}원 초과 입금분`
                         : '총 체감 0원'
                       : `총 체감 ${sSum.finalTotalFee.toLocaleString()}원`
                     : simState.quoteMode === 'hybrid'
@@ -1050,13 +1049,13 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                       isNoCardPresetActive
                         ? 'bg-[#191F28] dark:bg-blue-600 text-white border-[#191F28] dark:border-blue-500 shadow-2xs'
                         : 'bg-[#F8FAFC] dark:bg-slate-800/70 text-[#4E5968] dark:text-slate-300 border-[#D1D6DB] dark:border-slate-700 hover:border-[#1B64DA]/50'
-                  }`}
-                >
-                  {isNoCardPresetActive && (
-                    <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0 stroke-[3]" />
-                  )}
-                  <span>제휴카드 미적용 시</span>
-                </button>
+                    }`}
+                  >
+                    {isNoCardPresetActive && (
+                      <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0 stroke-[3]" />
+                    )}
+                    <span>제휴카드 미적용 시</span>
+                  </button>
                 )}
 
                 <button
@@ -1565,7 +1564,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                   <>
                     <span className="whitespace-nowrap">월 0원</span>
                     {subSurplus.monthlySurplus > 0 && (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10.5px] font-extrabold whitespace-nowrap">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-600 text-white text-xs sm:text-sm font-black whitespace-nowrap">
                         {subSurplus.surplusStickyText}
                       </span>
                     )}
@@ -1592,7 +1591,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                         월 0원
                       </span>
                       {subSurplus.monthlySurplus > 0 && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10.5px] font-extrabold whitespace-nowrap">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-600 text-white text-xs sm:text-sm font-black whitespace-nowrap">
                           {subSurplus.surplusStickyText}
                         </span>
                       )}
@@ -1631,7 +1630,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
               className={`min-h-[42px] px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-extrabold inline-flex items-center justify-center gap-1 schedule-tactile whitespace-nowrap cursor-pointer shrink-0 transition ${
                 copiedShareLink
                   ? 'bg-emerald-600 text-white border-emerald-600'
-                  : 'bg-[#F8FAFC] dark:bg-slate-800 hover:bg-[#F2F4F6] text-[#191F28] dark:text-slate-100 border-[#D1D6DB] dark:border-slate-700'
+                  : 'bg-[#F8FAFC] dark:bg-slate-800 hover:bg-[#F2F4F6] text-[#191F28] dark:text-slate-100 border border-[#D1D6DB] dark:border-slate-700'
               }`}
               title="가족·배우자에게 견적 링크 공유 또는 복사"
             >
