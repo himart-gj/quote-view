@@ -822,7 +822,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsFreedGuideModalOpen(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer shadow-2xs schedule-tactile"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-800 hover:bg-[#F2F4F6] border border-[#D1D6DB] dark:border-slate-700 text-[#191F28] dark:text-slate-100 text-[11px] font-extrabold whitespace-nowrap shrink-0 transition cursor-pointer schedule-tactile"
               >
                 <BookOpen className="w-3 h-3 shrink-0" />
                 <span>프리드 안내서</span>
@@ -978,7 +978,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
           generalHiPreed={generalHiPreed}
           generalSummary={generalSummary}
           hasBothPlans={effectiveHasMultiplePlans}
-          hideInlineSafetyBox={simState.quoteMode !== 'general'}
+          hideInlineSafetyBox={true}
           hiPlusSummary={hiPlusSummary}
           hybridCombinedNetTotal={hybridCombinedNetTotal}
           hybridTotalDiscountAndSupport={hybridTotalDiscountAndSupport}
@@ -1641,8 +1641,8 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                 </>
               ) : (
                 <>
-                  <Share2 className="w-3.5 h-3.5 text-[#1B64DA] dark:text-blue-400 shrink-0" />
-                  <span>공유</span>
+                  <Share2 className="w-3.5 h-3.5 text-[#4E5968] dark:text-slate-300 shrink-0" />
+                  <span className="hidden min-[400px]:inline">공유</span>
                 </>
               )}
             </button>
