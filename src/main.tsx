@@ -17,8 +17,20 @@ const BootMiniViewer: React.FC = () => {
       };
       navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
       navigator.serviceWorker
-        .register('./sw.js', { updateViaCache: 'none' })
-        .then((reg) => reg.update().catch(() => {}))
+        .register('./sw.js?v=44', { updateViaCache: 'none' })
+        .then((reg) => {
+          if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          reg.addEventListener('updatefound', () => {
+            const nw = reg.installing;
+            if (!nw) return;
+            nw.addEventListener('statechange', () => {
+              if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+                nw.postMessage({ type: 'SKIP_WAITING' });
+              }
+            });
+          });
+          reg.update().catch(() => {});
+        })
         .catch(() => {});
       return () => {
         cleanup();
