@@ -1,11 +1,19 @@
-const CACHE_NAME = 'quote-view-shell-v42';
-const DATA_CACHE_NAME = 'quote-view-data-v42';
+const CACHE_NAME = 'quote-view-shell-v43';
+const DATA_CACHE_NAME = 'quote-view-data-v43';
 const APP_SHELL = ['./', './index.html'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL).catch(() => {}))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        APP_SHELL.map((u) =>
+          fetch(u, { cache: 'reload' })
+            .then((res) => (res && res.ok ? cache.put(u, res) : null))
+            .catch(() => {})
+        )
+      )
+    )
   );
 });
 
@@ -36,9 +44,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // HTML / JS / CSS: Network-First with cache fallback so updates reflect immediately
+  const isHtmlNav =
+    request.mode === 'navigate' ||
+    url.pathname.endsWith('/') ||
+    url.pathname.endsWith('.html');
+
+  // HTML / JS / CSS: Network-First bypassing 10-min HTTP cache on HTML nav
   event.respondWith(
-    fetch(request)
+    fetch(request, isHtmlNav ? { cache: 'reload' } : undefined)
       .then((response) => {
         if (response && response.ok) {
           const copy = response.clone();
