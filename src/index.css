@@ -127,6 +127,7 @@ html[data-theme="dark"] :not(.print-sheet *):not(.pop-card-print *) > .text-slat
   color: #8c96a4 !important;
 }
 
+html[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not(.print-sheet *):not(.pop-card-print *),
 html[data-theme="dark"] input:not(.print-sheet *):not(.pop-card-print *),
 html[data-theme="dark"] select:not(.print-sheet *):not(.pop-card-print *),
 html[data-theme="dark"] textarea:not(.print-sheet *):not(.pop-card-print *) {
@@ -392,5 +393,17 @@ html[data-keyboard-open="true"] .safe-bottom-dock {
   }
   .print-sheet.mobile-fluid-sheet .text-3xl {
     font-size: 1.22rem !important;
+  }
+}
+
+
+/* ==================== Fold 8 Ultra Cover (320px~375px) & All-Device Hardening ==================== */
+@media screen and (max-width: 389px) {
+  .ledger-row {
+    flex-wrap: wrap !important;
+    gap: 0.25rem 0.5rem !important;
+  }
+  .ledger-row-value {
+    margin-left: auto;
   }
 }
