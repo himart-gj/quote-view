@@ -1286,13 +1286,13 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                       isNoCardPresetActive
                         ? 'bg-[#191F28] dark:bg-blue-600 text-white border-[#191F28] dark:border-blue-500 shadow-2xs'
                         : 'bg-[#F8FAFC] dark:bg-slate-800/70 text-[#4E5968] dark:text-slate-300 border-[#D1D6DB] dark:border-slate-700 hover:border-[#1B64DA]/50'
-                  }`}
-                >
-                  {isNoCardPresetActive && (
-                    <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0 stroke-[3]" />
-                  )}
-                  <span>제휴카드 미적용 시</span>
-                </button>
+                    }`}
+                  >
+                    {isNoCardPresetActive && (
+                      <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0 stroke-[3]" />
+                    )}
+                    <span>제휴카드 미적용 시</span>
+                  </button>
                 )}
 
                 <button
@@ -1810,6 +1810,11 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                         {subSurplus.surplusStickyText}
                       </span>
                     )}
+                    <span className="text-[11px] text-[#4E5968] dark:text-slate-300 font-bold whitespace-nowrap">
+                      {subSummary.finalTotalFee < 0
+                        ? `(총 0원 · +${Math.abs(subSummary.finalTotalFee).toLocaleString()}원 혜택)`
+                        : `(총 ${Math.max(0, subSummary.finalTotalFee).toLocaleString()}원)`}
+                    </span>
                   </>
                 ) : (
                   <>
@@ -1817,7 +1822,9 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                       월 <SpringNumberFlow value={subSummary.finalMonthlyFee} suffix="원" />
                     </span>
                     <span className="text-[11px] text-[#4E5968] dark:text-slate-300 font-bold whitespace-nowrap">
-                      (총 {Math.max(0, subSummary.finalTotalFee).toLocaleString()}원)
+                      {subSummary.finalTotalFee < 0
+                        ? `(총 0원 · +${Math.abs(subSummary.finalTotalFee).toLocaleString()}원 혜택)`
+                        : `(총 ${Math.max(0, subSummary.finalTotalFee).toLocaleString()}원)`}
                     </span>
                   </>
                 )
