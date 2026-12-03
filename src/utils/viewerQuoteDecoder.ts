@@ -214,7 +214,7 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
   const rawHiPlus = Array.isArray(arr[17]) ? arr[17] : [0, 0, 0];
   const hidePreedMask = Number(arr[22]) || 0;
   const hiPlusPayoutMethod: HiPlusPayoutMethod = 'card_bank';
-  const countPreedTowardCardSpend = true;
+  const countPreedTowardCardSpend = arr[24] === 0 ? false : true;
 
   return {
     generalItems,
@@ -222,7 +222,7 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
     instantDiscount: unpackMoney(arr[3]),
     earnedPoints: unpackMoney(arr[4]),
     pointUsed: unpackMoney(arr[5]),
-    autoTierCashback: arr[6] === 0 ? false : true,
+    autoTierCashback: arr[6] === 0 || arr[6] === 2 ? false : true,
     manualTierCashback: unpackMoney(arr[7]),
     extraCashback: unpackMoney(arr[8]),
     extraBenefits,
@@ -250,7 +250,7 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
     hideSubPreed: Boolean(hidePreedMask & 2),
     hiPlusPayoutMethod,
     countPreedTowardCardSpend,
-    subAutoTierCashback: arr[18] === 0 ? false : true,
+    subAutoTierCashback: arr[18] === 0 || arr[18] === 2 ? false : true,
     subManualTierCashback: unpackMoney(arr[19]),
     subExtraCashback: unpackMoney(arr[20]),
     subLotteBilling5p: Boolean(arr[25]),
@@ -301,18 +301,20 @@ export function unpackCompactQuoteV2(arr: any[]): SharedQuotePayload | null {
       ? [extractGeneralPlanData(plan1), extractGeneralPlanData(plan2)]
       : [extractGeneralPlanData(plan1)];
 
-  const rawActiveNum = Math.floor(Number(arr[5]) || 1);
-  const activeGeneralPlan =
-    rawActiveNum >= 1 && rawActiveNum <= generalPlans.length
-      ? rawActiveNum
-      : 1;
-  const activeFields = generalPlans[activeGeneralPlan - 1] || generalPlans[0];
-
   const compareMask = Number(arr[8]) || 0;
   const compareModes: QuoteMode[] = [];
   if (compareMask & 1) compareModes.push('general');
   if (compareMask & 2) compareModes.push('subscription');
   if (compareMask & 4) compareModes.push('hybrid');
+
+  const rawActiveNum = Math.floor(Number(arr[5]) || 1);
+  const activeGeneralPlan =
+    generalPlans.length >= 2 && compareModes.length < 2
+      ? 1
+      : rawActiveNum >= 1 && rawActiveNum <= generalPlans.length
+      ? rawActiveNum
+      : 1;
+  const activeFields = generalPlans[activeGeneralPlan - 1] || generalPlans[0];
 
   const rawMc = Array.isArray(arr[9]) ? arr[9] : null;
   const modeConfigs = rawMc
@@ -378,7 +380,9 @@ export function normalizeDecodedPayload(raw: any): SharedQuotePayload | null {
   const resolvedPlans = resolveGeneralPlansFromState(st);
   const rawActiveNum = Math.floor(Number(st.activeGeneralPlan) || 1);
   const activeGeneralPlan =
-    rawActiveNum >= 1 && rawActiveNum <= resolvedPlans.length
+    resolvedPlans.length >= 2 && compareModes.length < 2
+      ? 1
+      : rawActiveNum >= 1 && rawActiveNum <= resolvedPlans.length
       ? rawActiveNum
       : 1;
   const activePlanFields =
@@ -402,8 +406,8 @@ export function normalizeDecodedPayload(raw: any): SharedQuotePayload | null {
     generalPlan1: plan1,
     generalPlan2: plan2,
     ...activePlanFields,
-    hideHiPreed: Boolean(st.hideHiPreed),
-    hideSubPreed: Boolean(st.hideSubPreed),
+    hideHiPreed: Boolean(activePlanFields.hideHiPreed ?? st.hideHiPreed),
+    hideSubPreed: Boolean(activePlanFields.hideSubPreed ?? st.hideSubPreed),
   };
 
   const finalState: ProposalState =
