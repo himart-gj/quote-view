@@ -606,19 +606,20 @@ export function addEmptyGeneralPlanInState(prev: ProposalState): ProposalState {
   const newPlanNum = plans.length + 1;
   const freshPlan: GeneralPlanData = {
     ...createEmptyGeneralPlanData(mode, newPlanNum),
-    hideHiPreed: Boolean(prev.hideHiPreed),
-    hideSubPreed: Boolean(prev.hideSubPreed),
+    hideHiPreed: false,
+    hideSubPreed: false,
   };
   const nextPlans = [...plans, freshPlan];
   const fallbackPlan2: GeneralPlanData = {
     ...createEmptyGeneralPlanData(mode, 2),
-    hideHiPreed: Boolean(freshPlan.hideHiPreed),
-    hideSubPreed: Boolean(freshPlan.hideSubPreed),
+    hideHiPreed: false,
+    hideSubPreed: false,
   };
 
   return {
     ...prev,
     ...freshPlan,
+    compareModes: undefined,
     activeGeneralPlan: newPlanNum,
     generalPlans: nextPlans,
     generalPlan1: nextPlans[0],
@@ -640,7 +641,20 @@ export function duplicateActiveGeneralPlanInState(
     ) - 1;
   const sourcePlan = plans[activeIdx];
   const newPlanNum = plans.length + 1;
-  const clonedPlan = cloneGeneralPlanData(sourcePlan, `plan${newPlanNum}`);
+  const srcSubAcc =
+    (sourcePlan.hiPlusCounts?.hi72 || 0) +
+    (sourcePlan.hiPlusCounts?.hi90 || 0) +
+    (sourcePlan.hiPlusCounts?.hi108 || 0);
+  const srcGenAcc =
+    (sourcePlan.generalHiPreedCounts?.hf75 || 0) +
+    (sourcePlan.generalHiPreedCounts?.hf150 || 0) +
+    (sourcePlan.generalHiPreedCounts?.hf225 || 0) +
+    (sourcePlan.generalHiPreedCounts?.hf300 || 0);
+  const clonedPlan: GeneralPlanData = {
+    ...cloneGeneralPlanData(sourcePlan, `plan${newPlanNum}`),
+    hideSubPreed: srcSubAcc > 0 ? Boolean(sourcePlan.hideSubPreed) : false,
+    hideHiPreed: srcGenAcc > 0 ? Boolean(sourcePlan.hideHiPreed) : false,
+  };
   const nextPlans = [...plans, extractGeneralPlanData(clonedPlan)];
   const fallbackPlan2: GeneralPlanData = {
     ...createEmptyGeneralPlanData(mode, 2),
@@ -651,6 +665,7 @@ export function duplicateActiveGeneralPlanInState(
   return {
     ...prev,
     ...clonedPlan,
+    compareModes: undefined,
     activeGeneralPlan: newPlanNum,
     generalPlans: nextPlans,
     generalPlan1: nextPlans[0],
@@ -1517,8 +1532,22 @@ export interface AffiliateCardSpec {
   id: AffiliateCardId;
   name: string;
   shortName: string;
-  benefitType: '청구할인' | '캐시백' | '미적용';
+  benefitType: '청구할인' | '캐시백(현금입금)' | '캐시백' | '미적용';
   tiers: CardTier[];
+}
+
+export function getSubCardBenefitLabel(
+  card?: { id?: string; benefitType?: string } | null
+): '캐시백(현금입금)' | '청구할인' {
+  if (
+    card?.benefitType === '캐시백(현금입금)' ||
+    card?.benefitType === '캐시백' ||
+    card?.id === 'lotte' ||
+    card?.id === 'shinhan'
+  ) {
+    return '캐시백(현금입금)';
+  }
+  return '청구할인';
 }
 
 export type HiPlusPayoutMethod = 'card_bank' | 'card_bill' | 'bank_bank';
@@ -1637,7 +1666,7 @@ export const AFFILIATE_CARDS: AffiliateCardSpec[] = [
     id: 'lotte',
     name: '롯데 제휴카드',
     shortName: '롯데 제휴카드',
-    benefitType: '캐시백',
+    benefitType: '캐시백(현금입금)',
     tiers: [
       { id: 'lotte-30', minSpendLabel: '전월 실적 30만원 이상', minSpendShort: '30만원', minSpendAmount: 300000, monthlyDiscount: 18000 },
       { id: 'lotte-70', minSpendLabel: '전월 실적 70만원 이상', minSpendShort: '70만원', minSpendAmount: 700000, monthlyDiscount: 20000 },
@@ -1659,7 +1688,7 @@ export const AFFILIATE_CARDS: AffiliateCardSpec[] = [
     id: 'shinhan',
     name: '신한 제휴카드',
     shortName: '신한 제휴카드',
-    benefitType: '캐시백',
+    benefitType: '캐시백(현금입금)',
     tiers: [
       { id: 'shinhan-50', minSpendLabel: '전월 실적 50만원 이상', minSpendShort: '50만원', minSpendAmount: 500000, monthlyDiscount: 10000 },
       { id: 'shinhan-100', minSpendLabel: '전월 실적 100만원 이상', minSpendShort: '100만원', minSpendAmount: 1000000, monthlyDiscount: 20000 },
@@ -1812,6 +1841,10 @@ export function calculateHiPlusSummary(
 }
 
 export function getActiveCompareModes(state: ProposalState): QuoteMode[] {
+  // 1안 / 2안 등 다중 설계안이 존재하는 경우 교차 구매방식(compareModes)보다 다중 안 비교를 우선하여 덮어쓰기 방지
+  if (Array.isArray(state.generalPlans) && state.generalPlans.length >= 2) {
+    return [state.quoteMode];
+  }
   const raw = Array.isArray(state.compareModes) ? state.compareModes : [];
   const valid = raw.filter(
     (m): m is QuoteMode =>
