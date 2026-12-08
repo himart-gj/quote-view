@@ -8,6 +8,7 @@ import {
   getActiveCompareModes,
   HiPlusPayoutMethod,
   MAX_QUOTE_PLANS,
+  normalizeSelectedCardTierId,
   normalizeSubscriptionPeriod,
   ProposalState,
   QuoteMode,
@@ -241,7 +242,7 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
     warrantyYears: arr[13] === 3 ? 3 : 5,
     allCare: Boolean(arr[14]),
     selectedCardId,
-    selectedCardTierId: String(arr[16] || ''),
+    selectedCardTierId: normalizeSelectedCardTierId(selectedCardId, String(arr[16] || '')),
     hiPlusCounts: {
       hi72: Number(rawHiPlus[0]) || 0,
       hi90: Number(rawHiPlus[1]) || 0,
@@ -253,6 +254,7 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
     subAutoTierCashback: arr[18] === 0 || arr[18] === 2 ? false : true,
     subManualTierCashback: unpackMoney(arr[19]),
     subExtraCashback: unpackMoney(arr[20]),
+    subInstantDiscount: unpackMoney(arr[26]),
     subLotteBilling5p: Boolean(arr[25]),
   };
 }

@@ -165,7 +165,9 @@ export interface SubscriptionTermTotalsBreakdown {
   representativePeriod: SubscriptionPeriod;
   periodLabel: string;
   totalPrincipal: number;
+  subInstantDiscount: number;
   subLotteBillingDiscount: number;
+  subPrincipalDiscount: number;
   billedPrincipal: number;
   phases: SubscriptionPhaseTotalRow[];
   phasesCombinedBeforeCashback: number;
@@ -239,7 +241,10 @@ export function buildSubscriptionTermTotalsBreakdown(
     representativePeriod: subSummary.representativePeriod,
     periodLabel: subSummary.periodLabel,
     totalPrincipal: subSummary.totalPrincipal,
+    subInstantDiscount: subSummary.subInstantDiscount || 0,
     subLotteBillingDiscount: subSummary.subLotteBillingDiscount || 0,
+    subPrincipalDiscount:
+      (subSummary.subInstantDiscount || 0) + (subSummary.subLotteBillingDiscount || 0),
     billedPrincipal: subSummary.billedPrincipal,
     phases,
     phasesCombinedBeforeCashback: subSummary.totalTermBillingBeforeCashback,
