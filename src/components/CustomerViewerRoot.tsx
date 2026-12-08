@@ -911,7 +911,10 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
     payload.consultant.storeName || '롯데하이마트'
   )}`;
 
-  const containerMaxW = 'max-w-2xl min-[700px]:max-w-3xl lg:max-w-4xl';
+  const containerMaxW =
+    simState.quoteMode === 'hybrid'
+      ? 'max-w-2xl min-[640px]:max-w-[980px] lg:max-w-5xl'
+      : 'max-w-2xl min-[640px]:max-w-3xl lg:max-w-4xl';
 
   return (
     <div className="min-h-[100dvh] bg-[#F2F4F6] dark:bg-[#0B1120] text-[#191F28] dark:text-slate-100 pb-36 min-[480px]:pb-28">
@@ -962,7 +965,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
         </div>
       </header>
 
-      <main className={`${containerMaxW} mx-auto px-2.5 sm:px-5 pt-2 sm:pt-3 space-y-2.5 sm:space-y-3.5`}>
+      <main className={`${containerMaxW} mx-auto px-2.5 min-[640px]:px-3.5 lg:px-5 pt-2 sm:pt-3 space-y-2.5 sm:space-y-3.5`}>
         <div className="no-print rounded-xl sm:rounded-2xl bg-white dark:bg-[#131C2E] border border-[#E5E8EB] dark:border-slate-700/80 shadow-[0_1px_6px_rgba(25,31,40,0.03)] px-3 py-2 sm:px-4 sm:py-2.5 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-[180px] flex-1">
@@ -1255,7 +1258,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
           </div>
         ) : (
           <>
-            {simState.quoteMode === 'subscription' ? (
+            {simState.quoteMode === 'subscription' && false ? (
               <>
                 <SubscriptionMobileViewerBody
                   key={`sub-mobile-${activePlan}-${simState.quoteMode}`}
@@ -1495,7 +1498,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                       <div
                         className={
                           hasGeneralSim && hasSubSim
-                            ? 'grid grid-cols-1 min-[880px]:grid-cols-2 gap-3.5'
+                            ? 'grid grid-cols-1 min-[640px]:grid-cols-2 gap-3.5'
                             : 'space-y-3.5'
                         }
                       >
