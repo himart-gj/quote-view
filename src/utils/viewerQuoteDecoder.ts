@@ -157,6 +157,13 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
             60
           );
           const contractAmt = unpackMoney(s?.[4]);
+          const rawMonthlyFee = unpackMoney(s?.[2]);
+          const resolvedMonthlyFee =
+            rawMonthlyFee > 0
+              ? rawMonthlyFee
+              : contractAmt > 0 && itemPeriod > 0
+              ? Math.round(contractAmt / itemPeriod)
+              : 0;
           const itemCare =
             typeof s?.[5] === 'number' && s[5] >= 1 && SUB_CARE_OPTIONS[s[5] - 1]
               ? SUB_CARE_OPTIONS[s[5] - 1]
@@ -169,7 +176,7 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
             id: `${prefix}-s-${idx + 1}`,
             category: unpackCat(s?.[0]),
             modelName: String(s?.[1] || ''),
-            monthlyFee: unpackMoney(s?.[2]),
+            monthlyFee: resolvedMonthlyFee,
             period: itemPeriod,
             careService: itemCare,
             warrantyType: itemWarranty,
