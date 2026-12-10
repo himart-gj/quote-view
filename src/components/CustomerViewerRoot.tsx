@@ -18,6 +18,7 @@ import {
   getRecommendedWoongjinCountsForSpend,
   getSubCardBenefitLabel,
   LottePlanCardUsageMode,
+  LottePlanInstallmentMonths,
   rebuildLottePlanSimState,
   getSubscriptionSurplusMeta,
   HI_PLUS_PLANS,
@@ -399,11 +400,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
     Boolean(simState.hideHiPreed)
   );
   const subSummary = calculateSubscriptionSummary(simState);
-  const hiPlusSummary = calculateHiPlusSummary(
-    simState.hiPlusCounts,
-    subSummary.representativePeriod,
-    Boolean(simState.hideSubPreed)
-  );
+  const hiPlusSummary = subSummary.hiSummary;
   const subSurplus = getSubscriptionSurplusMeta(
     subSummary.finalMonthlyFee,
     subSummary.hiPlusPayoutMethod
@@ -594,7 +591,9 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
           Boolean(originCleanPlan.subLotteBilling5p))) &&
     (!showGeneral || simState.generalCardType === originCleanPlan.generalCardType) &&
     (!currentLotteMetaForCompare.isLottePlan ||
-      currentLotteMetaForCompare.cardUsageMode === originLotteMeta.cardUsageMode);
+      (currentLotteMetaForCompare.cardUsageMode === originLotteMeta.cardUsageMode &&
+        currentLotteMetaForCompare.installmentMonths ===
+          originLotteMeta.installmentMonths));
 
   const isOriginPresetActive = !showCustomControls && isOriginPlanUnchanged;
   const isModifiedFromOriginal = !isOriginPlanUnchanged;
@@ -806,6 +805,14 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
     });
   };
 
+  const handleSetLotteInstallmentMonths = (
+    nextMonths: LottePlanInstallmentMonths
+  ) => {
+    setSimState((prev) =>
+      rebuildLottePlanSimState(prev, { installmentMonths: nextMonths })
+    );
+  };
+
   const handleSetLotteWoongjinCounts = (nextCounts: HiPlusCounts) => {
     setSimState((prev) =>
       rebuildLottePlanSimState(prev, { woongjinCounts: nextCounts })
@@ -833,8 +840,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
     !isLottePlanQuote &&
     showGeneral &&
     (Boolean(originGeneralAffiliateCard) || hasEverGenPreedInPlan);
-  const hasLottePlanSim =
-    isLottePlanQuote && (lottePlanMeta.isPlanApplied || hasEverWoongjinInPlan);
+  const hasLottePlanSim = isLottePlanQuote;
   const hasSubSim =
     showSub && (Boolean(originSubAffiliateCard) || hasEverSubPreedInPlan);
   const showSimulatorSection = hasGeneralSim || hasSubSim || hasLottePlanSim;
@@ -861,7 +867,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
           0
           ? originCleanPlan.hiPlusCounts
           : { hi72: 0, hi90: 0, hi108: 1 },
-        subSummary.representativePeriod,
+        subSummary.effectiveHiPlusPeriod || subSummary.representativePeriod,
         Boolean(simState.hideSubPreed)
       );
   const hasAnyActivePreedGuide =
@@ -1033,7 +1039,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                   sSum.hiPlusPayoutMethod
                 );
                 const isPlanMixed = Boolean(
-                  sSum.isMixedPeriod &&
+                  (sSum.hasMultiPhaseFeel || sSum.isMixedPeriod) &&
                     Array.isArray(sSum.phaseSegments) &&
                     sSum.phaseSegments.length >= 2
                 );
@@ -1212,7 +1218,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
               guideHiSummary={effectiveSubGuideSummary}
               isGuideTab={true}
               isWoongjinPlanMode={isLottePlanQuote}
-              representativePeriod={isLottePlanQuote ? 36 : subSummary.representativePeriod}
+              representativePeriod={isLottePlanQuote ? 36 : subSummary.effectiveHiPlusPeriod || subSummary.representativePeriod}
               scale={1}
               useMobileFluid={true}
             />
@@ -1553,6 +1559,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                       <LottePlanViewerSimulatorBox
                         simState={simState}
                         onSelectCardUsageMode={handleSetLotteCardUsageMode}
+                        onSelectInstallmentMonths={handleSetLotteInstallmentMonths}
                         onSetWoongjinCounts={handleSetLotteWoongjinCounts}
                         onAdjustWoongjin={handleAdjustLotteWoongjin}
                         onResetOrigin={handleApplyOriginPlanPreset}
@@ -1761,7 +1768,8 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                                 const cnt = simState.hiPlusCounts[plan.id] || 0;
                                 const unitSupport = getHiPlusUnitMonthlySupport(
                                   plan,
-                                  subSummary.representativePeriod
+                                  subSummary.effectiveHiPlusPeriod ||
+                                    subSummary.representativePeriod
                                 );
                                 return (
                                   <div
@@ -1955,7 +1963,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                 guideHiSummary={effectiveSubGuideSummary}
                 isGuideTab={true}
                 isWoongjinPlanMode={isLottePlanQuote}
-                representativePeriod={isLottePlanQuote ? 36 : subSummary.representativePeriod}
+                representativePeriod={isLottePlanQuote ? 36 : subSummary.effectiveHiPlusPeriod || subSummary.representativePeriod}
                 scale={1}
                 useMobileFluid={true}
               />
@@ -1992,7 +2000,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
             </div>
             <div className="text-sm sm:text-lg font-black text-[#1D4ED8] dark:text-blue-300 font-mono tabular-nums break-keep ml-auto min-[480px]:ml-0 leading-snug flex flex-wrap items-center gap-1">
               {simState.quoteMode === 'subscription' ? (
-                subSummary.isMixedPeriod && subSummary.phaseSegments.length >= 2 ? (
+                (subSummary.hasMultiPhaseFeel || subSummary.isMixedPeriod) && subSummary.phaseSegments.length >= 2 ? (
                   <>
                     <span className="whitespace-nowrap">
                       최종 혜택가{' '}
@@ -2028,7 +2036,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                   </>
                 )
               ) : simState.quoteMode === 'hybrid' ? (
-                subSummary.isMixedPeriod && subSummary.phaseSegments.length >= 2 ? (
+                (subSummary.hasMultiPhaseFeel || subSummary.isMixedPeriod) && subSummary.phaseSegments.length >= 2 ? (
                   <>
                     <span className="whitespace-nowrap">
                       통합 혜택가 <SpringNumberFlow value={hybridCombinedNetTotal} suffix="원" />
