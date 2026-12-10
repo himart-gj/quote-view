@@ -256,6 +256,7 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
       hi108: Number(rawHiPlus[2]) || 0,
     },
     hideSubPreed: Boolean(hidePreedMask & 2),
+    ...(Boolean(hidePreedMask & 4) ? { hiPlusSupportPeriod: 36 as SubscriptionPeriod } : {}),
     hiPlusPayoutMethod,
     countPreedTowardCardSpend,
     subAutoTierCashback: arr[18] === 0 || arr[18] === 2 ? false : true,
