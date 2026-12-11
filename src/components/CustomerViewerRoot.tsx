@@ -17,8 +17,10 @@ import {
   getLottePlanQuoteMeta,
   getRecommendedWoongjinCountsForSpend,
   getSubCardBenefitLabel,
+  isLotteClassCardId,
   LottePlanCardUsageMode,
   LottePlanInstallmentMonths,
+  normalizeAffiliateCardId,
   rebuildLottePlanSimState,
   getSubscriptionSurplusMeta,
   HI_PLUS_PLANS,
@@ -42,9 +44,8 @@ import {
 } from '../utils/viewerQuoteDecoder';
 import { SpringNumberFlow } from './SpringNumberFlow';
 import { LottePlanViewerSimulatorBox } from './LottePlanWoongjinBlocks';
-import { CustomerProposalSheet, SubscriptionMobileViewerBody } from './CustomerProposalSheet';
+import { CustomerProposalSheet } from './CustomerProposalSheet';
 import { ProposalPreviewFreedGuide } from './ProposalPreviewFreedGuide';
-import { UnifiedComplianceAccordion } from './ProposalComplianceBlocks';
 import { safeCopyText, scrollToTopInstant } from '../utils/mobileQaRuntime';
 import {
   ArrowDown,
@@ -154,9 +155,9 @@ const MultiModeTabSwitcherBanner: React.FC<MultiModeTabSwitcherBannerProps> = ({
     }
     return surplus.isSurplusZone
       ? surplus.monthlySurplus > 0
-        ? `월 0원 (${surplus.surplusStickyText})`
-        : '월 0원'
-      : `월 ${Math.max(0, sSum.finalMonthlyFee).toLocaleString()}원`;
+        ? `체감가 월 0원 (${surplus.surplusStickyText})`
+        : '체감가 월 0원'
+      : `체감가 월 ${Math.max(0, sSum.finalMonthlyFee).toLocaleString()}원`;
   };
 
   const getModeMeta = (m: QuoteMode, idx: number) => {
@@ -285,7 +286,6 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
   const [simState, setSimState] = useState<ProposalState>(() =>
     buildInitialViewerSimState(payload.state)
   );
-  const [showCompliance, setShowCompliance] = useState<boolean>(false);
   const [showCustomControls, setShowCustomControls] = useState<boolean>(false);
   const [copiedShareLink, setCopiedShareLink] = useState<boolean>(false);
   const simulatorRef = useRef<HTMLElement | null>(null);
@@ -440,7 +440,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
     : null;
 
   const originSubAffiliateCard = useMemo(() => {
-    const cid = originPlanData.selectedCardId;
+    const cid = normalizeAffiliateCardId(originPlanData.selectedCardId);
     if (!cid || cid === 'none') return null;
     return AFFILIATE_CARDS.find((c) => c.id === cid) || null;
   }, [originPlanData.selectedCardId]);
@@ -461,7 +461,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
       const subTotal =
         prev.quoteMode === 'hybrid' && !prev.hideSubPreed
           ? (prev.hiPlusCounts.hi72 || 0) +
-             (prev.hiPlusCounts.hi90 || 0) +
+            (prev.hiPlusCounts.hi90 || 0) +
             (prev.hiPlusCounts.hi108 || 0)
           : 0;
       const current = counts[key] || 0;
@@ -518,8 +518,9 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
   };
 
   const handleToggleSelectedSubCard = (cardId: AffiliateCardId) => {
+    const normCardId = normalizeAffiliateCardId(cardId);
     setSimState((prev) => {
-      if (prev.selectedCardId === cardId) {
+      if (normalizeAffiliateCardId(prev.selectedCardId) === normCardId) {
         return {
           ...prev,
           selectedCardId: 'none',
@@ -527,21 +528,23 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
           subAutoTierCashback: true,
         };
       }
-      const card = AFFILIATE_CARDS.find((c) => c.id === cardId);
+      const card = AFFILIATE_CARDS.find((c) => c.id === normCardId);
       const preferredTier =
-        originPlanData.selectedCardId === cardId &&
-        originPlanData.selectedCardTierId
+        normCardId === 'lotte_members'
+          ? ''
+          : normalizeAffiliateCardId(originPlanData.selectedCardId) === normCardId &&
+            originPlanData.selectedCardTierId
           ? originPlanData.selectedCardTierId
           : card?.tiers?.[0]?.id || '';
       return {
         ...prev,
-        selectedCardId: cardId,
+        selectedCardId: normCardId,
         selectedCardTierId: preferredTier,
         subAutoTierCashback: true,
         subLotteBilling5p:
-          originPlanData.selectedCardId === cardId
+          normalizeAffiliateCardId(originPlanData.selectedCardId) === normCardId
             ? Boolean(originPlanData.subLotteBilling5p)
-            : cardId === 'lotte'
+            : isLotteClassCardId(normCardId)
             ? Boolean(prev.subLotteBilling5p ?? true)
             : false,
       };
@@ -585,7 +588,8 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
     isSameHiPlusAsOrigin &&
     isSameGenPreedAsOrigin &&
     (!showSub ||
-      (simState.selectedCardId === originCleanPlan.selectedCardId &&
+      (normalizeAffiliateCardId(simState.selectedCardId) ===
+        normalizeAffiliateCardId(originCleanPlan.selectedCardId) &&
         simState.selectedCardTierId === originCleanPlan.selectedCardTierId &&
         Boolean(simState.subLotteBilling5p) ===
           Boolean(originCleanPlan.subLotteBilling5p))) &&
@@ -619,7 +623,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
     hasAnyOriginCard &&
     isSameHiPlusAsOrigin &&
     isSameGenPreedAsOrigin &&
-    (!showSub || simState.selectedCardId === 'none') &&
+    (!showSub || normalizeAffiliateCardId(simState.selectedCardId) === 'none') &&
     (!showGeneral ||
       simState.generalCardType === '미정' ||
       simState.generalCardType === '일반카드');
@@ -662,7 +666,9 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
       : MAX_FREED_ACCOUNTS;
 
   const autoSpendHiPlusPreset = useMemo(() => {
-    if (!originSubAffiliateCard) return null;
+    if (!originSubAffiliateCard || originSubAffiliateCard.tiers.length === 0) {
+      return null;
+    }
     const activeTier =
       subSummary.currentCard &&
       subSummary.currentCard.id === originSubAffiliateCard.id &&
@@ -845,7 +851,9 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
       savedSubCompareRef.current.hiPlusCounts = { ...simState.hiPlusCounts };
     }
     if (simState.selectedCardId && simState.selectedCardId !== 'none') {
-      savedSubCompareRef.current.selectedCardId = simState.selectedCardId;
+      savedSubCompareRef.current.selectedCardId = normalizeAffiliateCardId(
+        simState.selectedCardId
+      );
       savedSubCompareRef.current.selectedCardTierId =
         simState.selectedCardTierId || '';
       savedSubCompareRef.current.subLotteBilling5p = Boolean(
@@ -873,10 +881,12 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
         ? (originSubAffiliateCard.id as AffiliateCardId)
         : 'none';
     const fallbackTierId =
-      savedSubCompareRef.current.selectedCardTierId ||
-      originCleanPlan.selectedCardTierId ||
-      originSubAffiliateCard?.tiers?.[0]?.id ||
-      '';
+      fallbackCardId === 'lotte_members'
+        ? ''
+        : savedSubCompareRef.current.selectedCardTierId ||
+          originCleanPlan.selectedCardTierId ||
+          originSubAffiliateCard?.tiers?.[0]?.id ||
+          '';
 
     if (mode === 'both') {
       setSimState((prev) => ({
@@ -885,7 +895,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
         selectedCardId: fallbackCardId,
         selectedCardTierId: fallbackCardId !== 'none' ? fallbackTierId : '',
         subLotteBilling5p:
-          fallbackCardId !== 'none'
+          isLotteClassCardId(fallbackCardId)
             ? savedSubCompareRef.current.subLotteBilling5p
             : false,
       }));
@@ -904,7 +914,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
         selectedCardId: fallbackCardId,
         selectedCardTierId: fallbackCardId !== 'none' ? fallbackTierId : '',
         subLotteBilling5p:
-          fallbackCardId !== 'none'
+          isLotteClassCardId(fallbackCardId)
             ? savedSubCompareRef.current.subLotteBilling5p
             : false,
       }));
@@ -930,7 +940,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
         cardUsageMode: nextMode,
         ...(shouldAutoFillOne
           ? {
-               woongjinCounts: getRecommendedWoongjinCountsForSpend(
+              woongjinCounts: getRecommendedWoongjinCountsForSpend(
                 curMeta.spendManwon || 120
               ),
             }
@@ -1184,9 +1194,9 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                     : `구독 혜택가 ${Math.max(0, sSum.finalTotalFee).toLocaleString()}원`
                   : sSurplus.isSurplusZone
                   ? sSurplus.monthlySurplus > 0
-                    ? `월 0원 (${sSurplus.surplusStickyText})`
-                    : '월 0원'
-                  : `월 ${Math.max(0, sSum.finalMonthlyFee).toLocaleString()}원`;
+                    ? `체감가 월 0원 (${sSurplus.surplusStickyText})`
+                    : '체감가 월 0원'
+                  : `체감가 월 ${Math.max(0, sSum.finalMonthlyFee).toLocaleString()}원`;
                 const mainPrice =
                   simState.quoteMode === 'subscription'
                     ? monthlyText
@@ -1444,7 +1454,9 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                     ? handleSelectSubCompareMode
                     : undefined
                 }
-                originHasSubCard={Boolean(originSubAffiliateCard)}
+                originHasSubCard={Boolean(
+                  originSubAffiliateCard && originSubAffiliateCard.tiers.length > 0
+                )}
                 originHasSubPreed={hasEverSubPreedInPlan}
                 originSubCardShort={
                   originSubAffiliateCard?.shortName ||
@@ -1712,9 +1724,6 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                                   <ShieldCheck className="w-4 h-4 text-[#374151] dark:text-slate-300" />
                                   <span>Hi구독플러스 구좌 조절</span>
                                 </div>
-                                <p className="text-[11px] font-medium text-[#6B7280] dark:text-slate-400 mt-0.5">
-                                  최대 {MAX_FREED_ACCOUNTS}구좌 범위에서 월 지원금 규모를 비교해 보세요
-                                </p>
                               </div>
                               <span className="px-2 py-0.5 rounded-[3px] border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-[#131C2E] text-[11.5px] font-bold font-mono tabular-nums whitespace-nowrap text-[#111827] dark:text-white">
                                 {isHybrid && hasEverSubPreedInPlan && hasEverGenPreedInPlan
@@ -1731,7 +1740,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                                 }
                                 className="px-2.5 py-1 rounded-[4px] bg-white dark:bg-[#131C2E] border border-[#D1D5DB] dark:border-slate-700 text-[11px] font-semibold text-[#4B5563] dark:text-slate-300 cursor-pointer"
                               >
-                                초기화(0구좌)
+                                초기화
                               </button>
                               <button
                                 type="button"
@@ -1740,40 +1749,43 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                                 }
                                 className="px-2.5 py-1 rounded-[4px] bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-600 text-[11px] font-bold text-[#111827] dark:text-slate-200 cursor-pointer"
                               >
-                                추천 구좌 복원
+                                추천 복원
                               </button>
-                              {autoSpendHiPlusPreset && originSubAffiliateCard && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSimState((prev) => {
-                                      const preferredTier =
-                                        prev.selectedCardId === originSubAffiliateCard.id &&
-                                        prev.selectedCardTierId
-                                          ? prev.selectedCardTierId
-                                          : originCleanPlan.selectedCardTierId ||
-                                            originSubAffiliateCard.tiers[0]?.id ||
-                                            '';
-                                      return {
-                                        ...prev,
-                                        selectedCardId: originSubAffiliateCard.id,
-                                        selectedCardTierId: preferredTier,
-                                        subLotteBilling5p:
-                                          originSubAffiliateCard.id === 'lotte'
-                                            ? Boolean(
-                                                prev.subLotteBilling5p ||
-                                                  originCleanPlan.subLotteBilling5p
-                                              )
-                                            : false,
-                                        hiPlusCounts: { ...autoSpendHiPlusPreset },
-                                      };
-                                    });
-                                  }}
-                                  className="px-2.5 py-1 rounded-[4px] bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-600 text-[11px] font-bold text-[#111827] dark:text-slate-200 cursor-pointer"
-                                >
-                                  카드실적 자동충족
-                                </button>
-                              )}
+                              {autoSpendHiPlusPreset &&
+                                originSubAffiliateCard &&
+                                originSubAffiliateCard.tiers.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSimState((prev) => {
+                                        const preferredTier =
+                                          normalizeAffiliateCardId(prev.selectedCardId) ===
+                                            originSubAffiliateCard.id &&
+                                          prev.selectedCardTierId
+                                            ? prev.selectedCardTierId
+                                            : originCleanPlan.selectedCardTierId ||
+                                              originSubAffiliateCard.tiers[0]?.id ||
+                                              '';
+                                        return {
+                                          ...prev,
+                                          selectedCardId: originSubAffiliateCard.id,
+                                          selectedCardTierId: preferredTier,
+                                          subLotteBilling5p:
+                                            isLotteClassCardId(originSubAffiliateCard.id)
+                                              ? Boolean(
+                                                  prev.subLotteBilling5p ||
+                                                    originCleanPlan.subLotteBilling5p
+                                                )
+                                              : false,
+                                          hiPlusCounts: { ...autoSpendHiPlusPreset },
+                                        };
+                                      });
+                                    }}
+                                    className="px-2.5 py-1 rounded-[4px] bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-600 text-[11px] font-bold text-[#111827] dark:text-slate-200 cursor-pointer"
+                                  >
+                                    실적 자동충족
+                                  </button>
+                                )}
                             </div>
 
                             <div className="grid grid-cols-1 min-[540px]:grid-cols-3 gap-2">
@@ -1793,15 +1805,15 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                                         : 'bg-white dark:bg-[#131C2E]/80 border-[#E5E7EB] dark:border-slate-700'
                                     }`}
                                   >
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 space-y-0.5">
                                       <div className="text-xs font-extrabold text-[#111827] dark:text-white leading-snug">
                                         {plan.buttonLabel}
                                       </div>
-                                      <div className="text-[11px] font-bold text-[#374151] dark:text-slate-300 font-mono tabular-nums break-keep mt-0.5">
-                                        월 -{(unitSupport / 1000).toLocaleString()}천원 지원
+                                      <div className="text-[11px] font-semibold text-[#4B5563] dark:text-slate-300 font-mono tabular-nums break-keep">
+                                        상조납입금 월 {plan.monthlyDeposit1to90.toLocaleString()}원
                                       </div>
-                                      <div className="text-[10px] font-medium text-[#6B7280] dark:text-slate-400 font-mono tabular-nums break-keep">
-                                        별도납입 월 {(plan.monthlyDeposit1to90 / 10000).toLocaleString()}만
+                                      <div className="text-xs font-extrabold text-[#1D4ED8] dark:text-blue-300 font-mono tabular-nums break-keep">
+                                        월 할인 -{unitSupport.toLocaleString()}원
                                       </div>
                                     </div>
                                     <div className="flex items-center justify-between gap-1.5 shrink-0">
@@ -1839,7 +1851,11 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs font-extrabold text-[#111827] dark:text-white flex items-center gap-1.5">
                                 <CreditCard className="w-4 h-4 text-[#374151] dark:text-slate-300" />
-                                <span>구독 제휴카드 · 전월 실적 구간</span>
+                                <span>
+                                  {originSubAffiliateCard.tiers.length > 0
+                                    ? '구독 제휴카드 · 전월 실적 구간'
+                                    : '구독 제휴카드 혜택'}
+                                </span>
                               </span>
                             </div>
 
@@ -1849,48 +1865,56 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                                 handleToggleSelectedSubCard(originSubAffiliateCard.id)
                               }
                               className={`min-h-[38px] px-3 py-1.5 rounded-[4px] text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer transition ${
-                                simState.selectedCardId === originSubAffiliateCard.id
+                                normalizeAffiliateCardId(simState.selectedCardId) ===
+                                originSubAffiliateCard.id
                                   ? 'bg-[#111827] dark:bg-blue-600 text-white border-[#111827]'
                                   : 'bg-white dark:bg-[#131C2E] text-[#374151] dark:text-slate-300 border-[#D1D5DB] dark:border-slate-700'
                               }`}
                             >
-                              {simState.selectedCardId === originSubAffiliateCard.id && (
+                              {normalizeAffiliateCardId(simState.selectedCardId) ===
+                                originSubAffiliateCard.id && (
                                 <Check className="w-3.5 h-3.5" />
                               )}
                               <span>{originSubAffiliateCard.name}</span>
                             </button>
 
-                            {currentCard && currentCard.id === originSubAffiliateCard.id && (
-                              <div className="grid grid-cols-1 min-[390px]:grid-cols-3 gap-1.5">
-                                {currentCard.tiers.map((tier) => {
-                                  const active = simState.selectedCardTierId === tier.id;
-                                  return (
-                                    <button
-                                      key={tier.id}
-                                      type="button"
-                                      onClick={() =>
-                                        setSimState((prev) => ({
-                                          ...prev,
-                                          selectedCardTierId: tier.id,
-                                        }))
-                                      }
-                                      className={`px-2.5 py-2 rounded-[4px] border flex min-[390px]:block items-center justify-between text-center cursor-pointer transition ${
-                                        active
-                                          ? 'bg-white dark:bg-[#131C2E] border-2 border-[#111827] dark:border-blue-400'
-                                          : 'bg-white/80 dark:bg-[#131C2E]/70 border-[#E5E7EB] dark:border-slate-700'
-                                      }`}
-                                    >
-                                      <div className="text-[11px] font-semibold text-[#4B5563] dark:text-slate-300">
-                                        {tier.minSpendShort} 이상
-                                      </div>
-                                      <div className="text-xs font-extrabold text-[#111827] dark:text-white font-mono tabular-nums whitespace-nowrap">
-                                        -{(tier.monthlyDiscount / 10000).toFixed(1)}만/월
-                                      </div>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
+                            {currentCard &&
+                              currentCard.id === originSubAffiliateCard.id &&
+                              (currentCard.tiers.length > 0 ? (
+                                <div className="grid grid-cols-1 min-[390px]:grid-cols-3 gap-1.5">
+                                  {currentCard.tiers.map((tier) => {
+                                    const active = simState.selectedCardTierId === tier.id;
+                                    return (
+                                      <button
+                                        key={tier.id}
+                                        type="button"
+                                        onClick={() =>
+                                          setSimState((prev) => ({
+                                            ...prev,
+                                            selectedCardTierId: tier.id,
+                                          }))
+                                        }
+                                        className={`px-2.5 py-2 rounded-[4px] border flex min-[390px]:block items-center justify-between text-center cursor-pointer transition ${
+                                          active
+                                            ? 'bg-white dark:bg-[#131C2E] border-2 border-[#111827] dark:border-blue-400'
+                                            : 'bg-white/80 dark:bg-[#131C2E]/70 border-[#E5E7EB] dark:border-slate-700'
+                                        }`}
+                                      >
+                                        <div className="text-[11px] font-semibold text-[#4B5563] dark:text-slate-300">
+                                          {tier.minSpendShort} 이상
+                                        </div>
+                                        <div className="text-xs font-extrabold text-[#111827] dark:text-white font-mono tabular-nums whitespace-nowrap">
+                                          -{(tier.monthlyDiscount / 10000).toFixed(1)}만/월
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <div className="rounded-[4px] bg-white dark:bg-[#131C2E] border border-[#E5E7EB] dark:border-slate-700 px-3 py-2 text-[11px] font-semibold text-[#4B5563] dark:text-slate-300 break-keep">
+                                  전월 실적 조건 없음 · 선납 금액대 캐시백 자동 반영
+                                </div>
+                              ))}
                           </div>
                         )}
                       </div>
@@ -2025,7 +2049,10 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                   </>
                 ) : subSurplus.isSurplusZone ? (
                   <>
-                    <span className="whitespace-nowrap">월{'\u00A0'}0원</span>
+                    <span className="whitespace-nowrap">
+                      <span className="font-sans text-xs font-extrabold mr-1">체감가</span>
+                      월{'\u00A0'}0원
+                    </span>
                     {subSurplus.monthlySurplus > 0 && (
                       <span className="inline-flex items-center px-2 py-0.5 rounded-[3px] bg-[#1D4ED8] text-white text-xs sm:text-sm font-bold whitespace-nowrap">
                         {subSurplus.surplusStickyText}
@@ -2040,6 +2067,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                 ) : (
                   <>
                     <span className="whitespace-nowrap">
+                      <span className="font-sans text-xs font-extrabold mr-1">체감가</span>
                       월{'\u00A0'}
                       <SpringNumberFlow value={subSummary.finalMonthlyFee} suffix="원" />
                     </span>
@@ -2067,6 +2095,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                     {subSurplus.isSurplusZone ? (
                       <>
                         <span className="text-[#1D4ED8] dark:text-blue-300 whitespace-nowrap">
+                          <span className="font-sans text-xs font-extrabold mr-1">체감가</span>
                           월{'\u00A0'}0원
                         </span>
                         {subSurplus.monthlySurplus > 0 && (
@@ -2077,6 +2106,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                       </>
                     ) : (
                       <span className="text-[#1D4ED8] dark:text-blue-300 whitespace-nowrap">
+                        <span className="font-sans text-xs font-extrabold mr-1">체감가</span>
                         월{'\u00A0'}
                         <SpringNumberFlow value={subSummary.finalMonthlyFee} suffix="원" />
                       </span>
