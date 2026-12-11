@@ -8,12 +8,15 @@ import {
   getActiveCompareModes,
   HiPlusPayoutMethod,
   MAX_QUOTE_PLANS,
+  normalizeAffiliateCardId,
   normalizeSelectedCardTierId,
+  normalizeSubPrepayCardType,
   normalizeSubscriptionPeriod,
   ProposalState,
   QuoteMode,
   resolveGeneralPlansFromState,
   SUB_CARE_OPTIONS,
+  SubPrepayCardType,
   SubscriptionPeriod,
   switchQuoteModeInState,
 } from '../types/proposal';
@@ -82,6 +85,18 @@ const SUB_CARD_IDS: AffiliateCardId[] = [
   'samsung',
   'shinhan',
   'woori',
+  'lotte_members',
+  'lotte_class',
+];
+
+const SUB_PREPAY_CARD_IDS: SubPrepayCardType[] = [
+  'none',
+  'lotte_members',
+  'lotte_class',
+  'samsung',
+  'shinhan',
+  'kb',
+  'other',
 ];
 
 const QUOTE_MODES: QuoteMode[] = ['general', 'subscription', 'hybrid'];
@@ -212,12 +227,23 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
 
   const rawHp = Array.isArray(arr[10]) ? arr[10] : [0, 0, 0, 0];
 
-  const selectedCardId: AffiliateCardId =
+  const rawSelectedCardId =
     typeof arr[15] === 'number' && SUB_CARD_IDS[arr[15]]
       ? SUB_CARD_IDS[arr[15]]
       : typeof arr[15] === 'string' && arr[15]
-      ? (arr[15] as AffiliateCardId)
+      ? arr[15]
       : 'none';
+  const selectedCardId: AffiliateCardId =
+    normalizeAffiliateCardId(rawSelectedCardId);
+
+  const rawPrepayCard =
+    typeof arr[28] === 'number' && SUB_PREPAY_CARD_IDS[arr[28]]
+      ? SUB_PREPAY_CARD_IDS[arr[28]]
+      : typeof arr[28] === 'string' && arr[28]
+      ? arr[28]
+      : 'none';
+  const subPrepayCardType: SubPrepayCardType =
+    normalizeSubPrepayCardType(rawPrepayCard);
 
   const rawHiPlus = Array.isArray(arr[17]) ? arr[17] : [0, 0, 0];
   const hidePreedMask = Number(arr[22]) || 0;
@@ -263,7 +289,10 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
     subManualTierCashback: unpackMoney(arr[19]),
     subExtraCashback: unpackMoney(arr[20]),
     subInstantDiscount: unpackMoney(arr[26]),
-    subLotteBilling5p: Boolean(arr[25]),
+    subLotteBilling5p:
+      selectedCardId === 'lotte_members' ? false : Boolean(arr[25]),
+    subPrepayAmount: unpackMoney(arr[27]),
+    subPrepayCardType,
   };
 }
 
