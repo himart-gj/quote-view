@@ -990,7 +990,10 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
     );
   };
 
-  const handleApplyWoongjinPromo = (nextCounts: HiPlusCounts) => {
+  const handleApplyWoongjinPromo = (
+    nextCounts: HiPlusCounts,
+    options?: { cardUsageMode?: LottePlanCardUsageMode }
+  ) => {
     if (isQuoteLocked) return;
     const nextTotal =
       (nextCounts.hi72 || 0) +
@@ -1003,6 +1006,9 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
     setSimState((prev) =>
       rebuildLottePlanSimState(prev, {
         woongjinCounts: nextCounts,
+        ...(options?.cardUsageMode
+          ? { cardUsageMode: options.cardUsageMode }
+          : {}),
         selectedMonths: nextTotal > 0 ? 36 : restoredMonths,
         hideSubPreed: false,
       })
