@@ -36,6 +36,7 @@ export interface SharedQuotePayload {
   customerName?: string;
   consultant: ConsultantProfile;
   state: ProposalState;
+  lockModification?: boolean;
 }
 
 const DEFAULT_STORE_NAME = '롯데하이마트 경기광주점';
@@ -386,12 +387,15 @@ export function unpackCompactQuoteV2(arr: any[]): SharedQuotePayload | null {
       ? switchQuoteModeInState(baseState, compareModes[0])
       : baseState;
 
+  const lockModification = Boolean(arr[11]);
+
   return {
     v: 1,
     createdAt,
     ...(customerName ? { customerName } : {}),
     consultant,
     state,
+    ...(lockModification ? { lockModification: true } : {}),
   };
 }
 
@@ -468,6 +472,7 @@ export function normalizeDecodedPayload(raw: any): SharedQuotePayload | null {
       ...(c.hideStoreMap ? { hideStoreMap: true } : {}),
     },
     state: finalState,
+    ...(raw.lockModification ? { lockModification: true } : {}),
   };
 }
 
