@@ -1,5 +1,5 @@
-const CACHE_NAME = 'quote-view-shell-v66';
-const DATA_CACHE_NAME = 'quote-view-data-v66';
+const CACHE_NAME = 'quote-view-shell-v67';
+const DATA_CACHE_NAME = 'quote-view-data-v67';
 const APP_SHELL = ['./', './index.html'];
 
 self.addEventListener('install', (event) => {
