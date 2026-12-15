@@ -337,7 +337,7 @@ const MultiModeTabSwitcherBanner: React.FC<MultiModeTabSwitcherBannerProps> = ({
               <div className="mt-1.5 pt-1.5 border-t border-current/10">
                 <div
                   className={`text-sm sm:text-base font-black font-mono tabular-nums break-keep leading-snug ${
-                    active ? 'text-white' : 'text-[#1D4ED8] dark:text-blue-300'
+                    active ? 'text-white' : 'text-[#E60012] dark:text-[#FF3B47]'
                   }`}
                 >
                   {meta.price}
@@ -1515,8 +1515,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
 
                     <div className="mt-1">
                       <div
-                        style={{ color: pTheme.accentHex }}
-                        className="text-sm sm:text-base font-black font-mono tabular-nums break-keep leading-snug dark:!text-white"
+                        className="text-sm sm:text-base font-black font-mono tabular-nums break-keep leading-snug text-[#E60012] dark:text-[#FF4D5A]"
                       >
                         {mainPrice}
                       </div>
@@ -2303,7 +2302,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                 </span>
               )}
             </div>
-            <div className="text-sm sm:text-lg font-black text-[#1D4ED8] dark:text-blue-300 font-mono tabular-nums break-keep ml-auto min-[480px]:ml-0 leading-snug flex flex-wrap items-center gap-1">
+            <div className="text-sm sm:text-lg font-black text-[#E60012] dark:text-[#FF4D5A] font-mono tabular-nums break-keep ml-auto min-[480px]:ml-0 leading-snug flex flex-wrap items-center gap-1">
               {simState.quoteMode === 'subscription' ? (
                 (subSummary.hasMultiPhaseFeel || subSummary.isMixedPeriod) && subSummary.phaseSegments.length >= 2 ? (
                   <>
@@ -2322,7 +2321,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                       월{'\u00A0'}0원
                     </span>
                     {subSurplus.monthlySurplus > 0 && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-[3px] bg-[#1D4ED8] text-white text-xs sm:text-sm font-bold whitespace-nowrap">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-[3px] bg-[#E60012] text-white text-xs sm:text-sm font-bold whitespace-nowrap">
                         {subSurplus.surplusStickyText}
                       </span>
                     )}
@@ -2362,18 +2361,18 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                     <span className="text-[#6B7280] dark:text-slate-400">+</span>
                     {subSurplus.isSurplusZone ? (
                       <>
-                        <span className="text-[#1D4ED8] dark:text-blue-300 whitespace-nowrap">
+                        <span className="text-[#E60012] dark:text-[#FF4D5A] whitespace-nowrap">
                           <span className="font-sans text-xs font-extrabold mr-1">체감가</span>
                           월{'\u00A0'}0원
                         </span>
                         {subSurplus.monthlySurplus > 0 && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-[3px] bg-[#1D4ED8] text-white text-xs sm:text-sm font-bold whitespace-nowrap">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-[3px] bg-[#E60012] text-white text-xs sm:text-sm font-bold whitespace-nowrap">
                             {subSurplus.surplusStickyText}
                           </span>
                         )}
                       </>
                     ) : (
-                      <span className="text-[#1D4ED8] dark:text-blue-300 whitespace-nowrap">
+                      <span className="text-[#E60012] dark:text-[#FF4D5A] whitespace-nowrap">
                         <span className="font-sans text-xs font-extrabold mr-1">체감가</span>
                         월{'\u00A0'}
                         <SpringNumberFlow value={subSummary.finalMonthlyFee} suffix="원" />
