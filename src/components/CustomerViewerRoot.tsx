@@ -1096,7 +1096,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
         cardUsageMode: nextMode,
         ...(shouldAutoFillOne
           ? {
-               woongjinCounts: getRecommendedWoongjinCountsForSpend(
+              woongjinCounts: getRecommendedWoongjinCountsForSpend(
                 curMeta.spendManwon || 120
               ),
             }
