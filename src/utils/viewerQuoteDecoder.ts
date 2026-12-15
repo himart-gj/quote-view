@@ -349,7 +349,7 @@ export function unpackCompactQuoteV2(arr: any[]): SharedQuotePayload | null {
 
   const rawActiveNum = Math.floor(Number(arr[5]) || 1);
   const activeGeneralPlan =
-    generalPlans.length >= 2 && compareModes.length < 2
+    generalPlans.length >= 2
       ? 1
       : rawActiveNum >= 1 && rawActiveNum <= generalPlans.length
       ? rawActiveNum
@@ -357,28 +357,83 @@ export function unpackCompactQuoteV2(arr: any[]): SharedQuotePayload | null {
   const activeFields = generalPlans[activeGeneralPlan - 1] || generalPlans[0];
 
   const rawMc = Array.isArray(arr[9]) ? arr[9] : null;
+  const rawModeExtra = Array.isArray(arr[12]) ? arr[12] : null;
+
+  const unpackModeExtraList = (slotIdx: number, prefix: string): GeneralPlanData[] => {
+    const slot = rawModeExtra && Array.isArray(rawModeExtra[slotIdx]) ? rawModeExtra[slotIdx] : [];
+    return slot
+      .filter(Array.isArray)
+      .slice(0, MAX_QUOTE_PLANS - 1)
+      .map((tuple: any[], idx: number) =>
+        extractGeneralPlanData(unpackPlanTuple(tuple, `${prefix}-p${idx + 2}`))
+      );
+  };
+
   const modeConfigs = rawMc
     ? {
         ...(Array.isArray(rawMc[0])
           ? { general: unpackPlanTuple(rawMc[0], 'mc-gen') }
+          : quoteMode === 'general'
+          ? { general: generalPlans[0] }
           : {}),
         ...(Array.isArray(rawMc[1])
           ? { subscription: unpackPlanTuple(rawMc[1], 'mc-sub') }
+          : quoteMode === 'subscription'
+          ? { subscription: generalPlans[0] }
           : {}),
         ...(Array.isArray(rawMc[2])
           ? { hybrid: unpackPlanTuple(rawMc[2], 'mc-hyb') }
+          : quoteMode === 'hybrid'
+          ? { hybrid: generalPlans[0] }
           : {}),
       }
     : undefined;
+
+  const buildUnpackedModePlans = (
+    m: QuoteMode,
+    slotIdx: number,
+    prefix: string
+  ): GeneralPlanData[] | undefined => {
+    const extras = unpackModeExtraList(slotIdx, prefix);
+    if (m === quoteMode) {
+      if (generalPlans.length >= 2 || extras.length === 0) {
+        return generalPlans;
+      }
+      return [generalPlans[0], ...extras].slice(0, MAX_QUOTE_PLANS);
+    }
+    const first = modeConfigs?.[m]
+      ? extractGeneralPlanData(modeConfigs[m]!)
+      : null;
+    if (!first) return undefined;
+    return [first, ...extras].slice(0, MAX_QUOTE_PLANS);
+  };
+
+  const genPlansUnpacked = buildUnpackedModePlans('general', 0, 'mp-gen');
+  const subPlansUnpacked = buildUnpackedModePlans('subscription', 1, 'mp-sub');
+  const hybPlansUnpacked = buildUnpackedModePlans('hybrid', 2, 'mp-hyb');
+
+  const modePlans =
+    compareModes.length >= 2 || rawMc || rawModeExtra
+      ? {
+          ...(genPlansUnpacked ? { general: genPlansUnpacked } : {}),
+          ...(subPlansUnpacked ? { subscription: subPlansUnpacked } : {}),
+          ...(hybPlansUnpacked ? { hybrid: hybPlansUnpacked } : {}),
+        }
+      : {
+          [quoteMode]: generalPlans,
+        };
+
+  const effectivePrimaryPlans = modePlans[quoteMode] || generalPlans;
 
   const baseState: ProposalState = {
     quoteMode,
     ...(compareModes.length >= 2 ? { compareModes } : {}),
     ...(modeConfigs ? { modeConfigs } : {}),
+    modePlans,
     activeGeneralPlan,
-    generalPlans,
-    generalPlan1: generalPlans[0],
-    generalPlan2: generalPlans[1] ?? extractGeneralPlanData(plan2),
+    generalPlans: effectivePrimaryPlans,
+    generalPlan1: effectivePrimaryPlans[0],
+    generalPlan2: effectivePrimaryPlans[1] ?? extractGeneralPlanData(plan2),
     ...extractGeneralPlanData(activeFields),
   };
 
@@ -420,10 +475,35 @@ export function normalizeDecodedPayload(raw: any): SharedQuotePayload | null {
       }
     : undefined;
 
+  const rawMp =
+    st.modePlans && typeof st.modePlans === 'object' ? st.modePlans : undefined;
+  const normPlanList = (list?: GeneralPlanData[]) =>
+    Array.isArray(list) && list.length > 0
+      ? list.slice(0, MAX_QUOTE_PLANS).map((p) => extractGeneralPlanData(p))
+      : undefined;
   const resolvedPlans = resolveGeneralPlansFromState(st);
+  const normalizedMp = {
+    ...(normPlanList(rawMp?.general)
+      ? { general: normPlanList(rawMp?.general) }
+      : normalizedMc?.general
+      ? { general: [normalizedMc.general] }
+      : {}),
+    ...(normPlanList(rawMp?.subscription)
+      ? { subscription: normPlanList(rawMp?.subscription) }
+      : normalizedMc?.subscription
+      ? { subscription: [normalizedMc.subscription] }
+      : {}),
+    ...(normPlanList(rawMp?.hybrid)
+      ? { hybrid: normPlanList(rawMp?.hybrid) }
+      : normalizedMc?.hybrid
+      ? { hybrid: [normalizedMc.hybrid] }
+      : {}),
+    [quoteMode]: normPlanList(rawMp?.[quoteMode]) || resolvedPlans,
+  };
+
   const rawActiveNum = Math.floor(Number(st.activeGeneralPlan) || 1);
   const activeGeneralPlan =
-    resolvedPlans.length >= 2 && compareModes.length < 2
+    resolvedPlans.length >= 2
       ? 1
       : rawActiveNum >= 1 && rawActiveNum <= resolvedPlans.length
       ? rawActiveNum
@@ -444,6 +524,7 @@ export function normalizeDecodedPayload(raw: any): SharedQuotePayload | null {
     quoteMode,
     ...(compareModes.length >= 2 ? { compareModes } : { compareModes: undefined }),
     ...(normalizedMc ? { modeConfigs: normalizedMc } : {}),
+    modePlans: normalizedMp,
     activeGeneralPlan,
     generalPlans: resolvedPlans,
     generalPlan1: plan1,

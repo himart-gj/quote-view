@@ -32,10 +32,14 @@ import {
   ProposalState,
   QuoteMode,
   recommendCardSpendHiPlusCounts,
+  getModePlanSummaries,
+  getPlanVisualTheme,
   resolveComparisonModePlanData,
   resolveGeneralPlansFromState,
+  resolveModePlansFromState,
   switchGeneralPlanInState,
   switchQuoteModeInState,
+  syncActivePlanIntoGeneralPlans,
 } from '../types/proposal';
 import {
   decodeQuoteFromCurrentUrl,
@@ -76,13 +80,10 @@ import {
 
 function buildInitialViewerSimState(rawState: ProposalState): ProposalState {
   const cloned: ProposalState = JSON.parse(JSON.stringify(rawState));
-  const compareModes = getActiveCompareModes(cloned);
-  if (compareModes.length < 2) {
-    const { allPlans } = getGeneralPlan1And2Summaries(cloned);
-    const validPlans = allPlans.filter((p) => p.hasData);
-    if (validPlans.length >= 2 && cloned.activeGeneralPlan !== validPlans[0].planNum) {
-      return switchGeneralPlanInState(cloned, validPlans[0].planNum);
-    }
+  const { allPlans } = getGeneralPlan1And2Summaries(cloned);
+  const validPlans = allPlans.filter((p) => p.hasData);
+  if (validPlans.length >= 2 && cloned.activeGeneralPlan !== validPlans[0].planNum) {
+    return switchGeneralPlanInState(cloned, validPlans[0].planNum);
   }
   return cloned;
 }
@@ -120,40 +121,30 @@ function describePlanBenefitBadge(
 
 interface MultiModeTabSwitcherBannerProps {
   state: ProposalState;
+  originState?: ProposalState;
   onSelectMode: (mode: QuoteMode) => void;
+  onSelectModeAndPlan?: (mode: QuoteMode, planNum: number) => void;
 }
 
 const MultiModeTabSwitcherBanner: React.FC<MultiModeTabSwitcherBannerProps> = ({
   state,
+  originState,
   onSelectMode,
+  onSelectModeAndPlan,
 }) => {
-  const compareModes = getActiveCompareModes(state);
+  const refState = originState || state;
+  const compareModes = getActiveCompareModes(refState);
   if (compareModes.length < 2) return null;
-
-  const genData = resolveComparisonModePlanData(state, 'general');
-  const subData = resolveComparisonModePlanData(state, 'subscription');
-  const hybData = resolveComparisonModePlanData(state, 'hybrid');
-
-  const genSum = calculateGeneralPurchaseSummary(genData);
-  const subSum = calculateSubscriptionSummary(subData);
-  const hybGenSum = calculateGeneralPurchaseSummary(hybData);
-  const hybSubSum = calculateSubscriptionSummary(hybData);
-  const hybCombinedNet = hybGenSum.rawNet + hybSubSum.finalTotalFee;
-
-  const subSurplus = getSubscriptionSurplusMeta(
-    subSum.finalMonthlyFee,
-    subSum.hiPlusPayoutMethod
-  );
-  const hybSubSurplus = getSubscriptionSurplusMeta(
-    hybSubSum.finalMonthlyFee,
-    hybSubSum.hiPlusPayoutMethod
-  );
 
   const formatSubTabPrice = (
     sSum: ReturnType<typeof calculateSubscriptionSummary>,
     surplus: ReturnType<typeof getSubscriptionSurplusMeta>
   ) => {
-    if (sSum.isMixedPeriod && Array.isArray(sSum.phaseSegments) && sSum.phaseSegments.length >= 2) {
+    if (
+      sSum.isMixedPeriod &&
+      Array.isArray(sSum.phaseSegments) &&
+      sSum.phaseSegments.length >= 2
+    ) {
       return sSum.finalTotalFee < 0
         ? `혜택가 0원 (+${Math.round(Math.abs(sSum.finalTotalFee) / 10000).toLocaleString()}만)`
         : `혜택가 ${Math.max(0, sSum.finalTotalFee).toLocaleString()}원`;
@@ -166,52 +157,88 @@ const MultiModeTabSwitcherBanner: React.FC<MultiModeTabSwitcherBannerProps> = ({
   };
 
   const getModeMeta = (m: QuoteMode, idx: number) => {
-    const planBadge = `비교 ${idx + 1}안`;
+    const modeSummaries = getModePlanSummaries(refState, m);
+    const validPlans = modeSummaries.filter((s) => s.hasData);
+    const displayPlans = validPlans.length > 0 ? validPlans : modeSummaries.slice(0, 1);
+    const activePlanIdx =
+      state.quoteMode === m
+        ? Math.min(
+            displayPlans.length,
+            Math.max(1, Math.floor(Number(state.activeGeneralPlan) || 1))
+          ) - 1
+        : Math.min(
+            displayPlans.length,
+            Math.max(1, Math.floor(Number(state.modeActivePlans?.[m]) || 1))
+          ) - 1;
+    const primaryData =
+      displayPlans[activePlanIdx]?.data ||
+      displayPlans[0]?.data ||
+      resolveComparisonModePlanData(refState, m);
+
+    const gSum = calculateGeneralPurchaseSummary(primaryData);
+    const sSum = calculateSubscriptionSummary(primaryData);
+    const sSurplus = getSubscriptionSurplusMeta(
+      sSum.finalMonthlyFee,
+      sSum.hiPlusPayoutMethod
+    );
+    const hybCombinedNet = gSum.rawNet + sSum.finalTotalFee;
+
+    const planCount = displayPlans.length;
+    const planBadge =
+      planCount >= 2
+        ? `방식 ${idx + 1} · ${planCount}개 안 (${displayPlans.map((p) => `${p.planNum}안`).join('·')})`
+        : `방식 ${idx + 1}`;
+
     if (m === 'general') {
       return {
         badge: planBadge,
         title: '일반구매 설계',
-        price: `${genSum.rawNet.toLocaleString()}원`,
-        sub: `실결제 ${genSum.payPrice.toLocaleString()}원`,
+        price: `${gSum.rawNet.toLocaleString()}원`,
+        sub: `실결제 ${gSum.payPrice.toLocaleString()}원`,
+        displayPlans,
       };
     }
     if (m === 'subscription') {
       return {
         badge: planBadge,
-        title: `구독구매 (${subSum.periodLabel})`,
-        price: formatSubTabPrice(subSum, subSurplus),
+        title: `구독구매 (${sSum.periodLabel})`,
+        price: formatSubTabPrice(sSum, sSurplus),
         sub:
-          subSum.finalTotalFee < 0
-            ? `+${Math.abs(subSum.finalTotalFee).toLocaleString()}원 입금`
-            : subSum.isMixedPeriod ? '1~36개월 · 37~60개월 분리' : `최종 혜택가 ${Math.max(0, subSum.finalTotalFee).toLocaleString()}원`,
+          sSum.finalTotalFee < 0
+            ? `+${Math.abs(sSum.finalTotalFee).toLocaleString()}원 입금`
+            : sSum.isMixedPeriod
+            ? '1~36개월 · 37~60개월 분리'
+            : `최종 혜택가 ${Math.max(0, sSum.finalTotalFee).toLocaleString()}원`,
+        displayPlans,
       };
     }
     return {
       badge: planBadge,
       title: '일반 + 구독 혼합',
-      price: hybSubSum.isMixedPeriod
+      price: sSum.isMixedPeriod
         ? `통합 ${hybCombinedNet.toLocaleString()}원`
-        : `일시불 ${Math.round(hybGenSum.rawNet / 10000).toLocaleString()}만 + ${formatSubTabPrice(
-            hybSubSum,
-            hybSubSurplus
+        : `일시불 ${Math.round(gSum.rawNet / 10000).toLocaleString()}만 + ${formatSubTabPrice(
+            sSum,
+            sSurplus
           )}`,
-      sub: hybSubSum.isMixedPeriod
-        ? `일시불 ${Math.round(hybGenSum.rawNet / 10000).toLocaleString()}만 + 구독 ${Math.round(
-            Math.max(0, hybSubSum.finalTotalFee) / 10000
+      sub: sSum.isMixedPeriod
+        ? `일시불 ${Math.round(gSum.rawNet / 10000).toLocaleString()}만 + 구독 ${Math.round(
+            Math.max(0, sSum.finalTotalFee) / 10000
           ).toLocaleString()}만`
         : `통합 혜택가 ${hybCombinedNet.toLocaleString()}원`,
+      displayPlans,
     };
   };
 
   return (
-    <div className="rounded-2xl bg-white dark:bg-[#131C2E] border border-[#D1D6DB] dark:border-slate-700/80 p-3 sm:p-4 space-y-2 shadow-[0_2px_10px_rgba(25,31,40,0.03)] no-print">
-      <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
-        <span className="font-black text-[#191F28] dark:text-slate-100 flex items-center gap-1.5">
-          <Layers className="w-4 h-4 text-[#1B64DA] dark:text-blue-400 shrink-0" />
-          <span>맞춤 설계안 비교 ({compareModes.length}개 구매방식)</span>
+    <div className="no-print rounded-2xl bg-white dark:bg-[#131C2E] border border-[#CBD5E1] dark:border-slate-700 p-3.5 space-y-2.5 shadow-[0_2px_10px_rgba(25,31,40,0.05)]">
+      <div className="flex items-center justify-between text-xs font-bold gap-2 flex-wrap">
+        <span className="text-[#191F28] dark:text-white flex items-center gap-1.5 font-extrabold">
+          <Layers className="w-3.5 h-3.5 text-[#1B64DA] dark:text-[#60A5FA] shrink-0" />
+          <span>구매 방식별 견적 비교 ({compareModes.length}종)</span>
         </span>
-        <span className="text-[11px] font-semibold text-[#8B95A1] dark:text-slate-400">
-          탭을 눌러 구매방식별 혜택을 비교해 보세요
+        <span className="text-[11px] font-semibold text-[#4E5968] dark:text-slate-300">
+          방식 또는 1안·2안 버튼을 눌러 바로 전환
         </span>
       </div>
       <div
@@ -225,14 +252,21 @@ const MultiModeTabSwitcherBanner: React.FC<MultiModeTabSwitcherBannerProps> = ({
           const active = state.quoteMode === m;
           const meta = getModeMeta(m, idx);
           return (
-            <button
+            <div
               key={m}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => onSelectMode(m)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectMode(m);
+                }
+              }}
               className={`p-2.5 sm:p-3 rounded-xl text-left border-2 transition cursor-pointer schedule-tactile min-w-0 flex flex-col justify-between ${
                 active
                   ? 'bg-[#191F28] dark:bg-blue-600 text-white border-[#191F28] dark:border-blue-500 shadow-xs'
-                  : 'bg-[#F8FAFC] dark:bg-slate-800/70 text-[#191F28] dark:text-slate-100 border-[#E5E8EB] dark:border-slate-700 hover:border-[#1B64DA]/50'
+                  : 'bg-[#F8FAFC] dark:bg-slate-800/70 text-[#191F28] dark:text-slate-100 border-[#CBD5E1] dark:border-slate-700 hover:border-[#1B64DA]'
               }`}
             >
               <div>
@@ -256,8 +290,51 @@ const MultiModeTabSwitcherBanner: React.FC<MultiModeTabSwitcherBannerProps> = ({
                 <div className="text-xs sm:text-[13px] font-black break-keep leading-snug">
                   {meta.title}
                 </div>
+
+                {meta.displayPlans.length >= 2 && (
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {meta.displayPlans.map((pEntry) => {
+                      const theme = getPlanVisualTheme(pEntry.planNum);
+                      const isPlanSelected =
+                        active && (state.activeGeneralPlan || 1) === pEntry.planNum;
+                      return (
+                        <button
+                          key={`${m}-qv-pill-${pEntry.planNum}`}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (onSelectModeAndPlan) {
+                              onSelectModeAndPlan(m, pEntry.planNum);
+                            } else {
+                              onSelectMode(m);
+                            }
+                          }}
+                          style={
+                            isPlanSelected
+                              ? {
+                                  backgroundColor: theme.accentHex,
+                                  borderColor: '#FFFFFF',
+                                  color: '#FFFFFF',
+                                }
+                              : {
+                                  backgroundColor: theme.softBgHex,
+                                  borderColor: theme.softBorderHex,
+                                  color: theme.textHex,
+                                }
+                          }
+                          className={`px-2 py-0.5 rounded-md border text-[11px] font-black transition cursor-pointer inline-flex items-center gap-1 ${
+                            isPlanSelected ? 'ring-2 ring-white/40 shadow-xs' : 'hover:opacity-95'
+                          }`}
+                        >
+                          <span>{pEntry.planNum}안</span>
+                          {isPlanSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              <div className="mt-1.5">
+              <div className="mt-1.5 pt-1.5 border-t border-current/10">
                 <div
                   className={`text-sm sm:text-base font-black font-mono tabular-nums break-keep leading-snug ${
                     active ? 'text-white' : 'text-[#1D4ED8] dark:text-blue-300'
@@ -273,7 +350,7 @@ const MultiModeTabSwitcherBanner: React.FC<MultiModeTabSwitcherBannerProps> = ({
                   {meta.sub}
                 </div>
               </div>
-            </button>
+            </div>
           );
         })}
       </div>
@@ -375,14 +452,21 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
 
   const activePlan = simState.activeGeneralPlan || 1;
 
-  // 1안 ~ N안 상단 비교 카드는 항상 payload.state 원본 설계안을 기준으로 고정 (시뮬레이터 변형 오염 차단)
+  // 현재 보고 있는 구매방식(simState.quoteMode)의 원본 다중 설계안(1~6안) 목록 (시뮬레이터 변형 오염 차단)
+  const originCurrentModeState = useMemo<ProposalState>(
+    () =>
+      payload.state.quoteMode === simState.quoteMode
+        ? payload.state
+        : switchQuoteModeInState(payload.state, simState.quoteMode),
+    [payload.state, simState.quoteMode]
+  );
   const originPlanList = useMemo(
-    () => resolveGeneralPlansFromState(payload.state),
-    [payload.state]
+    () => resolveModePlansFromState(payload.state, simState.quoteMode),
+    [payload.state, simState.quoteMode]
   );
   const originAllPlans = useMemo(
-    () => getGeneralPlan1And2Summaries(payload.state).allPlans,
-    [payload.state]
+    () => getGeneralPlan1And2Summaries(originCurrentModeState).allPlans,
+    [originCurrentModeState]
   );
   const validSharePlans = useMemo(
     () => originAllPlans.filter((p) => p.hasData),
@@ -390,15 +474,60 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
   );
   const hasBothPlans = originAllPlans.length >= 2 && validSharePlans.length >= 2;
 
+  const handleSelectMode = (targetMode: QuoteMode) => {
+    if (isQuoteLocked) return;
+    setShowCustomControls(false);
+    setViewerDocTab('proposal');
+    setSimState((prev) => switchQuoteModeInState(prev, targetMode));
+  };
+
   const handleSelectSharePlan = (targetPlanNum: number) => {
     if (isQuoteLocked) return;
     setShowCustomControls(false);
     setViewerDocTab('proposal');
-    const cleanBase = switchGeneralPlanInState(
-      JSON.parse(JSON.stringify(payload.state)),
-      targetPlanNum
+    const cleanModeBase: ProposalState = JSON.parse(
+      JSON.stringify(originCurrentModeState)
     );
-    setSimState(cleanBase);
+    const switchedPlan = switchGeneralPlanInState(cleanModeBase, targetPlanNum);
+    setSimState((prev) => ({
+      ...switchedPlan,
+      modeConfigs: {
+        ...(prev.modeConfigs || {}),
+        ...(switchedPlan.modeConfigs || {}),
+      },
+      modePlans: {
+        ...(prev.modePlans || {}),
+        ...(switchedPlan.modePlans || {}),
+        [simState.quoteMode]: originPlanList,
+      },
+      modeActivePlans: {
+        ...(prev.modeActivePlans || {}),
+        [simState.quoteMode]: targetPlanNum,
+      },
+    }));
+  };
+
+  const handleSelectModeAndPlan = (targetMode: QuoteMode, targetPlanNum: number) => {
+    if (isQuoteLocked) return;
+    setShowCustomControls(false);
+    setViewerDocTab('proposal');
+    const targetOrigin =
+      payload.state.quoteMode === targetMode
+        ? payload.state
+        : switchQuoteModeInState(payload.state, targetMode);
+    const cleanTarget: ProposalState = JSON.parse(JSON.stringify(targetOrigin));
+    const switched = switchGeneralPlanInState(cleanTarget, targetPlanNum);
+    setSimState((prev) => ({
+      ...switched,
+      modePlans: {
+        ...(prev.modePlans || {}),
+        ...(switched.modePlans || {}),
+      },
+      modeActivePlans: {
+        ...(prev.modeActivePlans || {}),
+        [targetMode]: targetPlanNum,
+      },
+    }));
   };
 
   const generalSummary = calculateGeneralPurchaseSummary(simState);
@@ -425,20 +554,14 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
   );
 
   const originPlanData = useMemo(() => {
-    if (payloadCompareModes.length >= 2) {
-      return resolveComparisonModePlanData(payload.state, simState.quoteMode);
-    }
     if (originPlanList[activePlan - 1]) {
       return originPlanList[activePlan - 1];
     }
-    if (activePlan === 2 && payload.state.generalPlan2) {
-      return payload.state.generalPlan2;
+    if (originPlanList[0]) {
+      return originPlanList[0];
     }
-    if (payload.state.generalPlan1) {
-      return payload.state.generalPlan1;
-    }
-    return payload.state;
-  }, [payloadCompareModes, payload.state, simState.quoteMode, activePlan, originPlanList]);
+    return resolveComparisonModePlanData(payload.state, simState.quoteMode);
+  }, [payload.state, simState.quoteMode, activePlan, originPlanList]);
 
   const originGeneralAffiliateCard = isAffiliateGeneralCardType(
     originPlanData.generalCardType
@@ -633,18 +756,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
         '',
       subLotteBilling5p: Boolean(originCleanPlan.subLotteBilling5p),
     };
-    if (payloadCompareModes.length >= 2) {
-      setSimState((prev) => ({
-        ...prev,
-        ...extractGeneralPlanData(originPlanData),
-      }));
-      return;
-    }
-    const cleanTarget = switchGeneralPlanInState(
-      JSON.parse(JSON.stringify(payload.state)),
-      activePlan
-    );
-    setSimState(cleanTarget);
+    handleSelectSharePlan(activePlan);
   };
 
   const isNoCardPresetActive =
@@ -1214,42 +1326,95 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
         {!isQuoteLocked && activeCompareModes.length >= 2 && (
           <MultiModeTabSwitcherBanner
             state={simState}
-            onSelectMode={(m) =>
-              setSimState((prev) => switchQuoteModeInState(prev, m))
-            }
+            originState={payload.state}
+            onSelectMode={handleSelectMode}
+            onSelectModeAndPlan={handleSelectModeAndPlan}
           />
         )}
 
-        {/* 다중 안(1안 ~ N안) 비교 탭 바 */}
-        {!isQuoteLocked && activeCompareModes.length < 2 && hasBothPlans && (
-          <div className="no-print rounded-[4px] bg-white dark:bg-[#131C2E] border border-[#CBD5E1] dark:border-slate-700 p-3 space-y-2 shadow-2xs">
+        {/* 다중 안(1안 ~ 6안) 컬러 구분 비교 선택 바 (단독 구매방식 · 복수 구매방식 모두 노출) */}
+        {!isQuoteLocked && hasBothPlans && (
+          <div
+            data-testid="customer-multi-plan-switcher"
+            className="no-print rounded-xl bg-white dark:bg-[#131C2E] border-2 border-[#CBD5E1] dark:border-slate-700 p-3 sm:p-3.5 space-y-2.5 shadow-[0_3px_14px_rgba(15,23,42,0.06)]"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-extrabold text-[#111827] dark:text-white flex items-center gap-1.5 whitespace-nowrap shrink-0">
-                <Layers className="w-3.5 h-3.5 text-[#374151] dark:text-slate-300 shrink-0" />
-                <span>
-                  설계안 선택 ({validSharePlans.map((p) => `${p.planNum}안`).join(' / ')})
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-black text-[#111827] dark:text-white flex items-center gap-1.5 whitespace-nowrap">
+                  <Layers className="w-4 h-4 text-[#1D4ED8] dark:text-blue-400 shrink-0" />
+                  <span>
+                    {activeCompareModes.length >= 2
+                      ? `${
+                          simState.quoteMode === 'general'
+                            ? '일반구매'
+                            : simState.quoteMode === 'subscription'
+                            ? '구독구매'
+                            : '혼합구매'
+                        } 설계안 선택`
+                      : '맞춤 설계안 선택'}
+                  </span>
                 </span>
-              </span>
+                <div className="inline-flex items-center gap-1 flex-wrap">
+                  {validSharePlans.map((p) => {
+                    const th = getPlanVisualTheme(p.planNum);
+                    const isCur = activePlan === p.planNum;
+                    return (
+                      <span
+                        key={`hdr-pill-${p.planNum}`}
+                        style={
+                          isCur
+                            ? { backgroundColor: th.accentHex, color: '#FFFFFF' }
+                            : {
+                                backgroundColor: th.softBgHex,
+                                color: th.textHex,
+                                borderColor: th.softBorderHex,
+                              }
+                        }
+                        className={`px-1.5 py-0.5 rounded text-[10.5px] font-black leading-none ${
+                          isCur ? 'shadow-2xs' : 'border'
+                        }`}
+                      >
+                        {p.planNum}안
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+
               {cheaperPlanNum > 0 && (planDiffAmount > 0 || planTotalSubDiff > 0) ? (
-                <span className="px-2 py-0.5 rounded-[3px] bg-[#F8FAFC] dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#1D4ED8] dark:text-blue-300 text-[11px] font-bold font-mono tabular-nums break-keep">
+                <span
+                  style={{
+                    backgroundColor: getPlanVisualTheme(cheaperPlanNum).softBgHex,
+                    borderColor: getPlanVisualTheme(cheaperPlanNum).softBorderHex,
+                    color: getPlanVisualTheme(cheaperPlanNum).textHex,
+                  }}
+                  className="px-2.5 py-0.5 rounded-md border text-[11px] font-extrabold font-mono tabular-nums break-keep"
+                >
                   {simState.quoteMode === 'subscription'
-                    ? `${cheaperPlanNum}안 선택 시 최대 월 ${planDiffAmount.toLocaleString()}원 · 총 ${planTotalSubDiff.toLocaleString()}원 절감`
-                    : `${cheaperPlanNum}안 선택 시 최대 ${planDiffAmount.toLocaleString()}원 절감`}
+                    ? `★ ${cheaperPlanNum}안 선택 시 최대 월 ${planDiffAmount.toLocaleString()}원 · 총 ${planTotalSubDiff.toLocaleString()}원 절감`
+                    : `★ ${cheaperPlanNum}안 선택 시 최대 ${planDiffAmount.toLocaleString()}원 절감`}
                 </span>
               ) : (
-                <span className="text-[11px] font-medium text-[#6B7280] dark:text-slate-400 whitespace-nowrap">
-                  탭하여 안별 견적서 전환
+                <span className="text-[11px] font-bold text-[#4B5563] dark:text-slate-300 whitespace-nowrap">
+                  원하시는 안 카드를 눌러 전환하세요
                 </span>
               )}
             </div>
+
             <div
-              className={`grid grid-cols-1 min-[380px]:grid-cols-2 ${
-                validSharePlans.length >= 3 ? 'md:grid-cols-3' : ''
-              } gap-2`}
+              className={`grid grid-cols-1 min-[360px]:grid-cols-2 ${
+                validSharePlans.length === 4
+                  ? 'lg:grid-cols-4'
+                  : validSharePlans.length >= 3
+                  ? 'md:grid-cols-3'
+                  : ''
+              } gap-2.5`}
             >
               {validSharePlans.map((pEntry) => {
                 const pNum = pEntry.planNum;
                 const isSelected = activePlan === pNum;
+                const pTheme = getPlanVisualTheme(pNum);
+                const isCheapest = cheaperPlanNum > 0 && cheaperPlanNum === pNum;
                 const gSum = pEntry.genSummary;
                 const sSum = pEntry.subSummary;
                 const rawPlanObj = originPlanList[pNum - 1];
@@ -1299,54 +1464,65 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                   <button
                     key={pNum}
                     type="button"
+                    data-testid={`customer-plan-card-${pNum}`}
                     onClick={() => handleSelectSharePlan(pNum)}
-                    className={`p-2.5 sm:p-3 rounded-[4px] text-left border transition cursor-pointer schedule-tactile min-w-0 ${
-                      isSelected
-                        ? 'bg-[#111827] dark:bg-slate-800 text-white border-[#111827] dark:border-blue-400'
-                        : 'bg-[#F9FAFB] dark:bg-[#0B1120] text-[#111827] dark:text-slate-100 border-[#D1D5DB] dark:border-slate-700 hover:border-[#111827]'
+                    style={{
+                      borderTopWidth: '5px',
+                      borderTopColor: pTheme.accentHex,
+                    }}
+                    className={`p-2.5 sm:p-3 rounded-lg text-left border-2 transition cursor-pointer schedule-tactile min-w-0 flex flex-col justify-between ${
+                      isSelected ? pTheme.cardActiveCls : pTheme.cardInactiveCls
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1 mb-0.5">
-                      <span
-                        className={`inline-flex items-center px-1.5 py-0.5 rounded-[3px] text-[10.5px] font-bold ${
-                          isSelected
-                            ? 'bg-white/15 text-white'
-                            : 'bg-white dark:bg-[#131C2E] border border-[#D1D5DB] dark:border-slate-700 text-[#374151] dark:text-slate-300'
-                        }`}
-                      >
-                        제안 {pNum}안
-                      </span>
-                      {isSelected && (
-                        <span className="inline-flex items-center gap-0.5 text-[10.5px] font-bold text-white">
-                          <Check className="w-3 h-3 stroke-[3]" />
-                          <span className="hidden min-[380px]:inline">열람중</span>
-                        </span>
+                    <div>
+                      <div className="flex items-center justify-between gap-1 flex-wrap mb-1">
+                        <div className="flex items-center gap-1 flex-wrap">
+                          <span
+                            style={{ backgroundColor: pTheme.accentHex }}
+                            className="inline-flex items-center px-2 py-0.5 rounded-[4px] text-[11px] font-black text-white tracking-tight shadow-2xs whitespace-nowrap"
+                          >
+                            제안 {pNum}안
+                          </span>
+                          {isCheapest && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-[4px] bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B] text-[10px] font-black whitespace-nowrap">
+                              ★ 최저 혜택
+                            </span>
+                          )}
+                        </div>
+                        {isSelected ? (
+                          <span
+                            style={{ backgroundColor: pTheme.accentHex }}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-black text-white whitespace-nowrap"
+                          >
+                            <Check className="w-3 h-3 stroke-[3]" />
+                            <span>현재 열람중</span>
+                          </span>
+                        ) : (
+                          <span
+                            style={{ color: pTheme.textHex }}
+                            className="text-[10.5px] font-extrabold whitespace-nowrap opacity-85"
+                          >
+                            눌러서 보기 →
+                          </span>
+                        )}
+                      </div>
+                      {benefitDesc && (
+                        <div className="text-[11px] font-bold text-[#374151] dark:text-slate-200 break-keep mt-0.5">
+                          {benefitDesc}
+                        </div>
                       )}
                     </div>
-                    {benefitDesc && (
+
+                    <div className="mt-1">
                       <div
-                        className={`text-[11px] font-medium break-keep mt-0.5 ${
-                          isSelected
-                            ? 'text-slate-300'
-                            : 'text-[#4B5563] dark:text-slate-300'
-                        }`}
+                        style={{ color: pTheme.accentHex }}
+                        className="text-sm sm:text-base font-black font-mono tabular-nums break-keep leading-snug dark:!text-white"
                       >
-                        {benefitDesc}
+                        {mainPrice}
                       </div>
-                    )}
-                    <div
-                      className={`text-sm sm:text-base font-black font-mono tabular-nums break-keep leading-snug mt-0.5 ${
-                        isSelected ? 'text-white' : 'text-[#1D4ED8] dark:text-blue-300'
-                      }`}
-                    >
-                      {mainPrice}
-                    </div>
-                    <div
-                      className={`text-[11px] font-medium font-mono tabular-nums break-keep mt-0.5 ${
-                        isSelected ? 'text-slate-300' : 'text-[#6B7280] dark:text-slate-400'
-                      }`}
-                    >
-                      {subPrice}
+                      <div className="text-[11px] font-semibold font-mono tabular-nums text-[#4B5563] dark:text-slate-300 break-keep mt-0.5">
+                        {subPrice}
+                      </div>
                     </div>
                   </button>
                 );
