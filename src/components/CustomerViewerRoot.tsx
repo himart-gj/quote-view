@@ -1723,6 +1723,7 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
                     curSubHasCardForMode
                 )}
                 originHasSubPreed={hasEverSubPreedInPlan}
+                previewCardFallback={originCleanPlan}
                 originSubCardShort={
                   currentCard?.shortName ||
                   currentCard?.name ||
