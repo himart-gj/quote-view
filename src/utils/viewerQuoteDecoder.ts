@@ -9,6 +9,9 @@ import {
   HiPlusPayoutMethod,
   MAX_QUOTE_PLANS,
   normalizeAffiliateCardId,
+  normalizeProductVisualKind,
+  PRODUCT_VISUAL_KINDS,
+  ProductVisualKind,
   normalizeSelectedCardTierId,
   normalizeSubPrepayCardType,
   normalizeSubscriptionPeriod,
@@ -20,6 +23,10 @@ import {
   SubscriptionPeriod,
   switchQuoteModeInState,
 } from '../types/proposal';
+import {
+  sanitizeHttpsProductImageUrl,
+  sanitizeProductSpecList,
+} from './productCatalogEnricher';
 
 export interface ConsultantProfile {
   name: string;
@@ -131,6 +138,14 @@ function unpackCat(val: number | string | undefined): string {
   return typeof val === 'string' ? val : '';
 }
 
+function unpackVisualKind(val: unknown): ProductVisualKind | undefined {
+  const n = Number(val) || 0;
+  if (n >= 1 && n <= PRODUCT_VISUAL_KINDS.length) {
+    return PRODUCT_VISUAL_KINDS[n - 1];
+  }
+  return undefined;
+}
+
 function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
   const arr = Array.isArray(rawPlan) ? rawPlan : [];
   const rawGen = Array.isArray(arr[0]) ? arr[0] : [];
@@ -138,13 +153,27 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
 
   const generalItems =
     rawGen.length > 0
-      ? rawGen.map((g: any[], idx: number) => ({
-          id: `${prefix}-g-${idx + 1}`,
-          category: unpackCat(g?.[0]),
-          modelName: String(g?.[1] || ''),
-          quantity: g?.[2] ? Math.max(1, Number(g[2]) || 1) : 1,
-          unitPrice: unpackMoney(g?.[3]),
-        }))
+      ? rawGen.map((g: any[], idx: number) => {
+          const onlineLowestPrice = unpackMoney(g?.[4]);
+          const imageUrl = sanitizeHttpsProductImageUrl(
+            typeof g?.[5] === 'string' ? g[5] : ''
+          );
+          const keySpecs = sanitizeProductSpecList(
+            typeof g?.[6] === 'string' && g[6] ? g[6].split('|') : []
+          );
+          const visualKind = unpackVisualKind(g?.[7]);
+          return {
+            id: `${prefix}-g-${idx + 1}`,
+            category: unpackCat(g?.[0]),
+            modelName: String(g?.[1] || ''),
+            quantity: g?.[2] ? Math.max(1, Number(g[2]) || 1) : 1,
+            unitPrice: unpackMoney(g?.[3]),
+            ...(onlineLowestPrice > 0 ? { onlineLowestPrice } : {}),
+            ...(imageUrl ? { imageUrl } : {}),
+            ...(keySpecs.length > 0 ? { keySpecs } : {}),
+            ...(visualKind ? { visualKind } : {}),
+          };
+        })
       : [
           {
             id: `${prefix}-g-1`,
@@ -188,6 +217,14 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
               : careService;
           const itemWarranty =
             typeof s?.[6] === 'string' && s[6] ? s[6] : resolvedPlanWarranty;
+          const onlineLowestPrice = unpackMoney(s?.[7]);
+          const imageUrl = sanitizeHttpsProductImageUrl(
+            typeof s?.[8] === 'string' ? s[8] : ''
+          );
+          const keySpecs = sanitizeProductSpecList(
+            typeof s?.[9] === 'string' && s[9] ? s[9].split('|') : []
+          );
+          const visualKind = unpackVisualKind(s?.[10]);
           return {
             id: `${prefix}-s-${idx + 1}`,
             category: unpackCat(s?.[0]),
@@ -197,6 +234,10 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
             careService: itemCare,
             warrantyType: itemWarranty,
             ...(contractAmt > 0 ? { contractAmount: contractAmt } : {}),
+            ...(onlineLowestPrice > 0 ? { onlineLowestPrice } : {}),
+            ...(imageUrl ? { imageUrl } : {}),
+            ...(keySpecs.length > 0 ? { keySpecs } : {}),
+            ...(visualKind ? { visualKind } : {}),
           };
         })
       : [
@@ -294,6 +335,8 @@ function unpackPlanTuple(rawPlan: any, prefix: string): GeneralPlanData {
       selectedCardId === 'lotte_members' ? false : Boolean(arr[25]),
     subPrepayAmount: unpackMoney(arr[27]),
     subPrepayCardType,
+    showOnlinePriceComparison: Boolean(hidePreedMask & 8),
+    showSubOnlinePriceComparison: Boolean(hidePreedMask & 16),
   };
 }
 
