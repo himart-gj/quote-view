@@ -33,6 +33,7 @@ import {
   CardSpendProgressBarBox,
   GeneralPriceWaterfallCard,
   PreedSafetyGuideBox,
+  SubscriptionBottomNetSummaryCard,
   SubscriptionFirstMonthBillingNotice,
   SubscriptionTermTotalsBox,
 } from './ProposalComplianceBlocks';
@@ -709,6 +710,8 @@ export const SubscriptionMobileViewerBody: React.FC<
         />
       )}
 
+      <SubscriptionBottomNetSummaryCard subSummary={subSummary} />
+
       {/* 3. 고객 직접 비교 아코디언 */}
       {(planHasPreed || Boolean(originSubAffiliateCard)) && (
         <div className="bg-white dark:bg-[#131C2E] rounded-[4px] border border-[#D1D5DB] dark:border-slate-700 overflow-hidden">
@@ -773,7 +776,7 @@ export const SubscriptionMobileViewerBody: React.FC<
                             className="px-2 py-1 rounded-[3px] bg-white border border-[#CBD5E1] text-[11px] font-bold text-[#111827] cursor-pointer whitespace-nowrap"
                           >
                             실적 자동충족
-                      </button>
+                          </button>
                         )}
                       <button
                         type="button"
@@ -1946,6 +1949,8 @@ export const CustomerProposalSheet: React.FC<Record<string, any>> = ({
                   </div>
                 )
               )}
+
+              <SubscriptionBottomNetSummaryCard subSummary={subSummary} />
             </div>
           )}
 
