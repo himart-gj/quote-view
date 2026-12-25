@@ -1,9 +1,8 @@
-const CACHE_NAME = 'quote-view-shell-v75';
-const DATA_CACHE_NAME = 'quote-view-data-v75';
+const CACHE_NAME = 'quote-view-shell-v76';
+const DATA_CACHE_NAME = 'quote-view-data-v76';
 const APP_SHELL = ['./', './index.html'];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       Promise.all(
@@ -27,18 +26,26 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) =>
-        Promise.all(
+      .then((keys) => {
+        const priorShells = keys
+          .filter((k) => k.startsWith('quote-view-shell-v') && k !== CACHE_NAME)
+          .sort((a, b) => {
+            const na = Number(a.replace('quote-view-shell-v', '')) || 0;
+            const nb = Number(b.replace('quote-view-shell-v', '')) || 0;
+            return nb - na;
+          });
+        const keepPrevShell = priorShells[0] || null;
+        return Promise.all(
           keys
             .filter(
               (k) =>
-                (k.startsWith('quote-view-shell-') || k.startsWith('quote-view-data-')) &&
                 k !== CACHE_NAME &&
-                k !== DATA_CACHE_NAME
+                k !== DATA_CACHE_NAME &&
+                k !== keepPrevShell
             )
             .map((k) => caches.delete(k))
-        )
-      )
+        );
+      })
       .then(() => self.clients.claim())
   );
 });
@@ -46,7 +53,6 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
-
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
@@ -65,7 +71,11 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(request).then((res) => res || caches.match('./index.html')))
+        .catch(() =>
+          caches
+            .match(request)
+            .then((res) => res || caches.match('./index.html'))
+        )
     );
     return;
   }
@@ -79,7 +89,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(request).then((res) => res || caches.match('./index.html'))
-      )
+      .catch(() => caches.match(request))
   );
 });
