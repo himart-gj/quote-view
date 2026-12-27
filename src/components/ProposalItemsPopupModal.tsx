@@ -415,9 +415,9 @@ export const ProposalGeneralItemsPopupCard: React.FC<
       ? finalNetTotal
       : totalSum;
 
-  const modalContent = (
+  const modalContent = !open ? null : (
     <div
-      className="no-print fixed inset-0 z-[95] bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="no-print fixed inset-0 z-[95] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={() => setOpen(false)}
       role="dialog"
       aria-modal="true"
@@ -620,7 +620,7 @@ export const ProposalGeneralItemsPopupCard: React.FC<
     </div>
   );
 
-  const modalNode = open
+  const modalNode = modalContent
     ? typeof document !== 'undefined'
       ? createPortal(modalContent, document.body)
       : modalContent
@@ -791,9 +791,9 @@ export const ProposalSubscriptionItemsPopupCard: React.FC<
       ? finalNetTotal
       : totalPrincipal;
 
-  const modalContent = (
+  const modalContent = !open ? null : (
     <div
-      className="no-print fixed inset-0 z-[95] bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="no-print fixed inset-0 z-[95] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={() => setOpen(false)}
       role="dialog"
       aria-modal="true"
@@ -1018,7 +1018,7 @@ export const ProposalSubscriptionItemsPopupCard: React.FC<
     </div>
   );
 
-  const modalNode = open
+  const modalNode = modalContent
     ? typeof document !== 'undefined'
       ? createPortal(modalContent, document.body)
       : modalContent

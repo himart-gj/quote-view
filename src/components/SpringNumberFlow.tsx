@@ -26,6 +26,7 @@ export const SpringNumberFlow: React.FC<SpringNumberFlowProps> = ({
   const [displayValue, setDisplayValue] = useState<number>(safeTarget);
   const [trend, setTrend] = useState<'up' | 'down' | 'idle'>('idle');
   const prevRef = useRef<number>(safeTarget);
+  const lastRenderedRef = useRef<number>(safeTarget);
   const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -33,18 +34,25 @@ export const SpringNumberFlow: React.FC<SpringNumberFlowProps> = ({
     const endVal = safeTarget;
 
     if (startVal === endVal) {
-      setDisplayValue(endVal);
+      if (lastRenderedRef.current !== endVal) {
+        lastRenderedRef.current = endVal;
+        setDisplayValue(endVal);
+      }
       return;
     }
 
-    // 접근성: 모션 축소 설정 시 즉시 반영
+    // 접근성 또는 백그라운드 숨김 상태에서는 60FPS rAF 없이 즉시 최종값 반영
     if (
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      (typeof document !== 'undefined' &&
+        (document.visibilityState === 'hidden' || document.hidden === true)) ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     ) {
       prevRef.current = endVal;
+      lastRenderedRef.current = endVal;
       setDisplayValue(endVal);
+      setTrend('idle');
       return;
     }
 
@@ -52,18 +60,35 @@ export const SpringNumberFlow: React.FC<SpringNumberFlowProps> = ({
     const startTime = performance.now();
 
     const step = (now: number) => {
+      if (
+        typeof document !== 'undefined' &&
+        (document.visibilityState === 'hidden' || document.hidden === true)
+      ) {
+        prevRef.current = endVal;
+        lastRenderedRef.current = endVal;
+        setDisplayValue(endVal);
+        setTrend('idle');
+        return;
+      }
+
       const elapsed = now - startTime;
       const t = Math.min(1, elapsed / durationMs);
       // Emil Kowalski strong ease-out curve approximation: 1 - (1 - t)^3.4
       const eased = 1 - Math.pow(1 - t, 3.4);
       const current = Math.round(startVal + (endVal - startVal) * eased);
-      setDisplayValue(current);
 
       if (t < 1) {
+        if (current !== lastRenderedRef.current) {
+          lastRenderedRef.current = current;
+          setDisplayValue(current);
+        }
         rafRef.current = requestAnimationFrame(step);
       } else {
         prevRef.current = endVal;
-        setDisplayValue(endVal);
+        if (lastRenderedRef.current !== endVal) {
+          lastRenderedRef.current = endVal;
+          setDisplayValue(endVal);
+        }
         setTrend('idle');
       }
     };
