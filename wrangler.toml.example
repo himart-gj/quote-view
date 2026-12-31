@@ -7,8 +7,8 @@ compatibility_date = "2026-04-01"
 # 프리뷰 환경 변수 (비시크릿)
 [env.preview.vars]
 APP_ENV = "preview"
-# DB 바인딩이 없을 때 단축 코드(/q/<code>) 조회를 위임할 통합앱 프리뷰 오리진
-QUOTE_API_UPSTREAM_ORIGIN = "https://feat-cloudflare-d1-r2-migration.himart-gguk2.pages.dev"
+# DB 바인딩이 없을 때 단축 코드(/q/<code>) 조회를 위임할 통합앱 프리뷰 오리진 (Cloudflare 28자 브랜치 서브도메인 기준)
+QUOTE_API_UPSTREAM_ORIGIN = "https://feat-cloudflare-d1-r2-migrat.himart-gguk2.pages.dev"
 
 # (권장) 통합앱 프리뷰 D1을 동일하게 바인딩하면 외부 프록시 홉 없이 D1에서 즉시 단축 코드를 조회합니다.
 # [[env.preview.d1_databases]]
