@@ -1,3 +1,4 @@
+import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {

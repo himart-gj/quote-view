@@ -1,3 +1,4 @@
+import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -1105,6 +1106,7 @@ export const PreedPromotionPopupModal: React.FC<
     popupPlanMonthlyCharge
   );
 
+  useBodyScrollLock(Boolean(isOpen));
   if (!isOpen) return null;
 
   const isSingleTierExactMatch = (tier: HiPlusKey, count: number): boolean => {
