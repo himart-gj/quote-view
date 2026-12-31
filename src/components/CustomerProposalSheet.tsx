@@ -1,3 +1,4 @@
+import { getKstTodayDotStr } from '../crm/utils/date';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -1043,7 +1044,7 @@ export const CustomerProposalSheet: React.FC<Record<string, any>> = ({
   const targetCardMinSpend = Number(subSummary.targetCardMinSpend) || 0;
   const recognizedPreedSpend = Number(subSummary.recognizedPreedSpend) || 0;
 
-  const todayText = new Date().toISOString().slice(0, 10).replace(/-/g, '.');
+  const todayText = getKstTodayDotStr();
   const resolvedDateText = (createdAt || '').trim() || todayText;
   const resolvedStoreName = (storeName || '').trim();
   const shortBranch = resolveShortBranch(resolvedStoreName);

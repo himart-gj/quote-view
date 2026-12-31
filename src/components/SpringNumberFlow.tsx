@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 
 export interface SpringNumberFlowProps {
   value: number;
@@ -10,104 +10,17 @@ export interface SpringNumberFlowProps {
 }
 
 /**
- * NumberFlow 오픈소스 패턴 기반 물리 이징 숫자 롤링 컴포넌트
- * - 금액 변화 시 60FPS로 부드럽게 카운팅되며 tabular-nums로 자릿수 흔들림을 방지합니다.
- * - 인쇄(@media print) 및 PNG 캡처 시에는 항상 최종 목표 숫자를 정적으로 노출해 캡처 오차를 차단합니다.
+ * 금액 즉시 표시 컴포넌트 (v161: 카운트업 롤링 애니메이션 영구 제거)
+ * - 최종 합계 금액만 지연이나 롤링 없이 즉시 정적으로 표시하며 tabular-nums로 자릿수 정렬을 유지합니다.
  */
 export const SpringNumberFlow: React.FC<SpringNumberFlowProps> = ({
   value,
   suffix = '',
   prefix = '',
-  durationMs = 420,
   className = '',
   formatFn,
 }) => {
   const safeTarget = Number.isFinite(value) ? Math.round(value) : 0;
-  const [displayValue, setDisplayValue] = useState<number>(safeTarget);
-  const [trend, setTrend] = useState<'up' | 'down' | 'idle'>('idle');
-  const prevRef = useRef<number>(safeTarget);
-  const lastRenderedRef = useRef<number>(safeTarget);
-  const rafRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const startVal = prevRef.current;
-    const endVal = safeTarget;
-
-    if (startVal === endVal) {
-      if (lastRenderedRef.current !== endVal) {
-        lastRenderedRef.current = endVal;
-        setDisplayValue(endVal);
-      }
-      return;
-    }
-
-    // 접근성 또는 백그라운드 숨김 상태에서는 60FPS rAF 없이 즉시 최종값 반영
-    if (
-      (typeof document !== 'undefined' &&
-        (document.visibilityState === 'hidden' || document.hidden === true)) ||
-      (typeof window !== 'undefined' &&
-        window.matchMedia &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-    ) {
-      prevRef.current = endVal;
-      lastRenderedRef.current = endVal;
-      setDisplayValue(endVal);
-      setTrend('idle');
-      return;
-    }
-
-    setTrend(endVal < startVal ? 'down' : 'up');
-    const startTime = performance.now();
-
-    const step = (now: number) => {
-      if (
-        typeof document !== 'undefined' &&
-        (document.visibilityState === 'hidden' || document.hidden === true)
-      ) {
-        prevRef.current = endVal;
-        lastRenderedRef.current = endVal;
-        setDisplayValue(endVal);
-        setTrend('idle');
-        return;
-      }
-
-      const elapsed = now - startTime;
-      const t = Math.min(1, elapsed / durationMs);
-      // Emil Kowalski strong ease-out curve approximation: 1 - (1 - t)^3.4
-      const eased = 1 - Math.pow(1 - t, 3.4);
-      const current = Math.round(startVal + (endVal - startVal) * eased);
-
-      if (t < 1) {
-        if (current !== lastRenderedRef.current) {
-          lastRenderedRef.current = current;
-          setDisplayValue(current);
-        }
-        rafRef.current = requestAnimationFrame(step);
-      } else {
-        prevRef.current = endVal;
-        if (lastRenderedRef.current !== endVal) {
-          lastRenderedRef.current = endVal;
-          setDisplayValue(endVal);
-        }
-        setTrend('idle');
-      }
-    };
-
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-    }
-    rafRef.current = requestAnimationFrame(step);
-
-    return () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-      }
-    };
-  }, [safeTarget, durationMs]);
-
-  const formattedLive = formatFn
-    ? formatFn(displayValue)
-    : displayValue.toLocaleString('ko-KR');
   const formattedExact = formatFn
     ? formatFn(safeTarget)
     : safeTarget.toLocaleString('ko-KR');
@@ -119,21 +32,11 @@ export const SpringNumberFlow: React.FC<SpringNumberFlowProps> = ({
         fontVariantNumeric: 'tabular-nums',
       }}
     >
-      {/* 화면 라이브 애니메이션 값 */}
-      <span
-        className={`no-print-number-anim inline-block transition-transform duration-150 ${
-          trend === 'down'
-            ? 'translate-y-[0.5px]'
-            : trend === 'up'
-            ? '-translate-y-[0.5px]'
-            : ''
-        }`}
-      >
+      <span className="no-print-number-anim inline-block">
         {prefix}
-        {formattedLive}
+        {formattedExact}
         {suffix}
       </span>
-      {/* 인쇄 전용 정적 값 (인쇄 시에만 표시) */}
       <span className="only-print-number-static hidden">
         {prefix}
         {formattedExact}

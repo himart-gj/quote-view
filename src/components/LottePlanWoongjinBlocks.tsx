@@ -1,3 +1,4 @@
+import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -34,6 +35,7 @@ export const LottePlanInstallmentPopupModal: React.FC<{
   schedule: LottePlanInstallmentScheduleBreakdown;
   cardUsageMode?: LottePlanCardUsageMode;
 }> = ({ isOpen, onClose, schedule, cardUsageMode = 'use_card' }) => {
+  useBodyScrollLock(Boolean(isOpen));
   if (!isOpen) return null;
 
   const showNoCardColumn = schedule.applyNoCardMonthlyCharge;
