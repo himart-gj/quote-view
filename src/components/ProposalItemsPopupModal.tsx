@@ -1,3 +1,4 @@
+import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -1068,7 +1069,7 @@ export const ProposalSubscriptionItemsPopupCard: React.FC<
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <div className="text-xs sm:text-sm font-extrabold text-[#111827] dark:text-white break-keep">
+            <div className="text-xs sm:text-sm font-extrabold text-[#111827] dark:text-slate-100 break-keep">
               선택 구독 가전 ({safeItems.length}품목) · {previewText}
             </div>
             <div className="text-[11px] font-medium text-[#4B5563] dark:text-slate-400 break-keep font-mono tabular-nums">

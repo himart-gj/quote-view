@@ -1,3 +1,4 @@
+import { getKstTodayDotStr } from '../crm/utils/date';
 import React from 'react';
 import {
   Layers,
@@ -240,7 +241,7 @@ export const HybridProposalSection: React.FC<HybridProposalSectionProps> = ({
   const resolvedCustomerName = (customerName || activeCustomer?.name || '').trim();
   const resolvedDateText =
     (createdAt || '').trim() ||
-    new Date().toISOString().slice(0, 10).replace(/-/g, '.');
+    getKstTodayDotStr();
   const resolvedStoreLabel = (storeName || '').trim();
 
   return (

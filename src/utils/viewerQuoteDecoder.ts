@@ -735,18 +735,60 @@ export async function decodeSharedQuoteToken(
   }
 }
 
-async function resolveShortCodeToken(shortCode: string): Promise<string | null> {
-  if (!shortCode || typeof fetch === 'undefined') return null;
-  try {
-    const res = await fetch(`/api/share-quote/${encodeURIComponent(shortCode)}`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data && typeof data.token === 'string' && data.token) {
-        return data.token;
+const DEFAULT_CLOUDFLARE_QUOTE_API_ORIGIN = 'https://himart-gguk2.pages.dev';
+
+function buildShortCodeCandidateEndpoints(shortCode: string): string[] {
+  const encoded = encodeURIComponent(shortCode.trim());
+  const candidates: string[] = [`/api/share-quote/${encoded}`];
+  const configuredOrigin = String(
+    (typeof import.meta !== 'undefined' &&
+      (import.meta as unknown as { env?: Record<string, string> }).env
+        ?.VITE_QUOTE_API_ORIGIN) ||
+      ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  if (configuredOrigin) {
+    candidates.push(`${configuredOrigin}/api/share-quote/${encoded}`);
+  }
+  const currentOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin.replace(/\/+$/, '')
+      : '';
+  if (currentOrigin !== DEFAULT_CLOUDFLARE_QUOTE_API_ORIGIN) {
+    candidates.push(`${DEFAULT_CLOUDFLARE_QUOTE_API_ORIGIN}/api/share-quote/${encoded}`);
+  }
+  return Array.from(new Set(candidates));
+}
+
+export async function resolveShortCodeToken(shortCode: string): Promise<string | null> {
+  const cleaned = String(shortCode || '').trim();
+  if (!cleaned || !/^[A-Za-z0-9_-]{4,16}$/.test(cleaned) || typeof fetch === 'undefined') {
+    return null;
+  }
+  for (const endpoint of buildShortCodeCandidateEndpoints(cleaned)) {
+    try {
+      const res = await fetch(endpoint, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        referrerPolicy: 'no-referrer',
+        cache: 'no-store',
+      });
+      if (res.status === 410 || res.status === 400) {
+        return null;
       }
+      if (!res.ok) continue;
+      const contentType = String(res.headers.get('content-type') || '').toLowerCase();
+      if (contentType && !contentType.includes('json')) {
+        continue;
+      }
+      const data = await res.json();
+      if (data && typeof data.token === 'string' && data.token.trim()) {
+        return data.token.trim();
+      }
+    } catch {
+      // try next candidate endpoint (e.g., github.io static host -> Cloudflare Pages API)
     }
-  } catch {
-    // ignore
   }
   return null;
 }
