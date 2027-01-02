@@ -52,6 +52,7 @@ import { CustomerProposalSheet } from './CustomerProposalSheet';
 import {
   applyHiPlusPromoWithCardRule,
   PreedPromoSelectOptions,
+  SubscriptionSupportFloatingButton,
 } from './PreedPromotionPopupModal';
 import { ProposalPreviewFreedGuide } from './ProposalPreviewFreedGuide';
 import { safeCopyText, scrollToTopInstant } from '../utils/mobileQaRuntime';
@@ -2299,6 +2300,25 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {showSub && !isQuoteLocked && (
+        <SubscriptionSupportFloatingButton
+          currentCounts={simState.hiPlusCounts}
+          supportPeriodMonths={
+            Number(subSummary.effectiveHiPlusPeriod) ||
+            Number(subSummary.representativePeriod) ||
+            60
+          }
+          maxSelectableCount={maxSubAccountsAvailable}
+          onSelectCounts={handleApplyHiPlusPromo}
+          isLocked={isQuoteLocked}
+          isCustomerViewer={true}
+          isModifiedFromOrigin={isModifiedFromOriginal}
+          onResetOrigin={handleResetToOriginal}
+          previewQuoteState={simState}
+          previewCardFallback={originCleanPlan}
+        />
       )}
 
       {/* 하단 고정 컨시어지 액션 독 (단일 강조색 #1D4ED8 + 검정 잉크 정돈) */}
