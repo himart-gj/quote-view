@@ -2421,7 +2421,7 @@ export const SubscriptionSupportFloatingButton: React.FC<
         data-testid="floating-subscription-support-btn"
         data-scrolling={isScrolling ? 'true' : 'false'}
         aria-label="구독 지원금 바우처 팝업 열기"
-        className={`no-print fixed right-3.5 sm:right-5 bottom-[112px] min-[480px]:bottom-24 sm:bottom-20 z-[58] min-h-[46px] min-w-[46px] rounded-full bg-[#e6002d] hover:bg-[#c80026] text-white border-2 border-white shadow-[0_8px_24px_rgba(230,0,45,0.34)] flex items-center justify-center gap-1.5 font-black tracking-tight cursor-pointer origin-bottom-right transition-all duration-200 ${
+        className={`no-print fixed right-3.5 sm:right-5 bottom-[136px] min-[480px]:bottom-24 sm:bottom-20 z-[58] min-h-[46px] min-w-[46px] rounded-full bg-[#e6002d] hover:bg-[#c80026] text-white border-2 border-white shadow-[0_8px_24px_rgba(230,0,45,0.34)] flex items-center justify-center gap-1.5 font-black tracking-tight cursor-pointer origin-bottom-right transition-all duration-200 ${
           isScrolling
             ? 'scale-90 opacity-85 px-3 py-2 text-xs'
             : 'scale-100 opacity-100 px-4 sm:px-4.5 py-2.5 sm:py-3 text-xs sm:text-sm'
