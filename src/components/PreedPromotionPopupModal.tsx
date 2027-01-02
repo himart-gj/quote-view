@@ -46,6 +46,7 @@ export interface LottePlanPromoContext {
 export interface PreedPromoSelectOptions {
   cardUsageMode?: LottePromoCardUsageMode;
   autoActivateSubCard?: boolean;
+  includeCardBenefit?: boolean;
 }
 
 export interface PreedPromoCardFallbackSource {
@@ -119,6 +120,8 @@ export interface PreedPromoQuickPreviewSummary {
   subMaturityRefund: number;
   generalPreedMaturityRefund: number;
   combinedMaturityRefund: number;
+  includeCardBenefit: boolean;
+  effectiveMonthlySupportDisplay: number;
 }
 
 export function getPreedPromoPlans(
@@ -189,8 +192,21 @@ export function applyHiPlusPromoWithCardRule<
   options?: PreedPromoSelectOptions,
   fallbackCardSource?: PreedPromoCardFallbackSource | null
 ): T {
+  if (options?.includeCardBenefit === false) {
+    return {
+      ...prev,
+      hideSubPreed: false,
+      hiPlusCounts: { ...nextCounts },
+      selectedCardId: 'none' as AffiliateCardId,
+      selectedCardTierId: '',
+      subLotteBilling5p: false,
+    };
+  }
+
   const shouldActivateCard =
-    options?.autoActivateSubCard ?? isHiPlusCardSpendMetCounts(nextCounts);
+    options?.includeCardBenefit === true
+      ? true
+      : options?.autoActivateSubCard ?? isHiPlusCardSpendMetCounts(nextCounts);
 
   if (!shouldActivateCard) {
     return {
@@ -258,11 +274,45 @@ export function applyHiPlusPromoWithCardRule<
   };
 }
 
+
+export function resolvePromoAffiliateCardMonthlyBenefit(
+  quoteState?: Record<string, any> | null,
+  fallbackCardSource?: PreedPromoCardFallbackSource | null
+): { cardName: string; monthlyCardDiscount: number } {
+  const curId = normalizeAffiliateCardId(quoteState?.selectedCardId);
+  const curCard = AFFILIATE_CARDS.find((c) => c.id === curId);
+  if (curCard && curCard.tiers.length > 0) {
+    const tId = normalizeSelectedCardTierId(curId, quoteState?.selectedCardTierId);
+    const tier = curCard.tiers.find((t) => t.id === tId) || curCard.tiers[0];
+    return {
+      cardName: curCard.shortName || curCard.name,
+      monthlyCardDiscount: tier?.monthlyDiscount || 0,
+    };
+  }
+  const fbId = normalizeAffiliateCardId(fallbackCardSource?.selectedCardId);
+  const fbCard = AFFILIATE_CARDS.find((c) => c.id === fbId);
+  if (fbCard && fbCard.tiers.length > 0) {
+    const tId = normalizeSelectedCardTierId(fbId, fallbackCardSource?.selectedCardTierId);
+    const tier = fbCard.tiers.find((t) => t.id === tId) || fbCard.tiers[0];
+    return {
+      cardName: fbCard.shortName || fbCard.name,
+      monthlyCardDiscount: tier?.monthlyDiscount || 0,
+    };
+  }
+  const defCard = AFFILIATE_CARDS.find((c) => c.id === 'lotte') || AFFILIATE_CARDS[0];
+  const defTier = defCard?.tiers?.[0];
+  return {
+    cardName: defCard?.shortName || defCard?.name || '제휴카드',
+    monthlyCardDiscount: defTier?.monthlyDiscount || 18_000,
+  };
+}
+
 export function simulatePreedPromoPreview(params: {
   quoteState: Record<string, any>;
   tierKey: HiPlusKey;
   count: number;
   fallbackCardSource?: PreedPromoCardFallbackSource | null;
+  includeCardBenefit?: boolean;
 }): PreedPromoQuickPreviewSummary {
   const { quoteState, tierKey, fallbackCardSource } = params;
   const safeCount = Math.max(
@@ -282,7 +332,12 @@ export function simulatePreedPromoPreview(params: {
   const simulatedState = applyHiPlusPromoWithCardRule(
     (quoteState || {}) as any,
     nextCounts,
-    { autoActivateSubCard: shouldAutoActivate },
+    typeof params.includeCardBenefit === 'boolean'
+      ? {
+          includeCardBenefit: params.includeCardBenefit,
+          autoActivateSubCard: params.includeCardBenefit,
+        }
+      : { autoActivateSubCard: shouldAutoActivate },
     fallbackCardSource
   );
 
@@ -400,6 +455,10 @@ export function simulatePreedPromoPreview(params: {
     subMaturityRefund,
     generalPreedMaturityRefund,
     combinedMaturityRefund: subMaturityRefund + generalPreedMaturityRefund,
+    includeCardBenefit: Boolean(params.includeCardBenefit),
+    effectiveMonthlySupportDisplay: Boolean(params.includeCardBenefit)
+      ? monthlyPreedSupport + monthlyCardDiscount
+      : monthlyPreedSupport,
   };
 }
 
@@ -607,6 +666,10 @@ export const PreedPromoQuickPreviewModal: React.FC<
   const canStepNext =
     Boolean(onStepCount) && summary.count < maxSelectableCount;
 
+  const displayMonthlySupport = summary.includeCardBenefit
+    ? summary.monthlyPreedSupport + summary.monthlyCardDiscount
+    : summary.monthlyPreedSupport;
+
   return (
     <div
       className="no-print fixed inset-0 z-[85] bg-black/55 backdrop-blur-xs flex items-center justify-center p-3.5 sm:p-4"
@@ -616,26 +679,25 @@ export const PreedPromoQuickPreviewModal: React.FC<
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={`${summary.planName} ${summary.count}개 적용 미리보기`}
+      aria-label={`${summary.planName} ${summary.count}개 구독 지원금 혜택 보기`}
       data-testid="preed-promo-quick-preview-modal"
     >
       <div
         className="w-full max-w-[430px] max-h-[90dvh] flex flex-col rounded-2xl bg-[#FDFEFF] dark:bg-[#131C2E] border border-[#CBD5E1] dark:border-slate-700 shadow-2xl overflow-hidden text-[#131924] dark:text-slate-100"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 상단 간결 헤더 + 갯수 바로 넘기기 */}
         <div className="px-4 py-3 bg-[#F4F6F9] dark:bg-slate-800/90 border-b border-[#E2E8F0] dark:border-slate-700 flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#131924] dark:bg-slate-700 text-white text-[10px] font-extrabold tracking-tight whitespace-nowrap">
-                미리보기
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#1D4ED8] text-white text-[10px] font-extrabold tracking-tight whitespace-nowrap">
+                구독 지원금 혜택
               </span>
               <span className="text-[11px] font-bold text-[#4B5563] dark:text-slate-300 tabular-nums whitespace-nowrap">
-                약정 {summary.periodLabel}
+                {summary.supportPeriodMonths}개월 혜택 기준
               </span>
             </div>
             <h4 className="text-sm sm:text-[15px] font-black text-[#131924] dark:text-white tracking-tight mt-0.5 break-keep">
-              {summary.planName} · {summary.count}개 적용 시
+              {summary.planName} · {summary.count}개
             </h4>
           </div>
 
@@ -668,7 +730,7 @@ export const PreedPromoQuickPreviewModal: React.FC<
             <button
               type="button"
               onClick={onClose}
-              aria-label="미리보기 닫기"
+              aria-label="보기 닫기"
               className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 text-[#4B5563] dark:text-slate-300 cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -676,266 +738,95 @@ export const PreedPromoQuickPreviewModal: React.FC<
           </div>
         </div>
 
-        {/* 본문 3단 핵심 요약: ① 최종 금액 · ② 월 할인 내역 · ③ 내 돈 입금해 모이는 돈 */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 space-y-3.5">
-          {/* ① 최종 얼마인가요? */}
-          <div className="pb-3.5 border-b border-[#E5E7EB] dark:border-slate-700/80">
-            {summary.quoteMode === 'subscription' ? (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold text-[#4B5563] dark:text-slate-300">
-                    최종 월 체감 구독료
-                  </span>
-                  <span className="text-[11px] font-semibold text-[#6B7280] dark:text-slate-400 tabular-nums">
-                    원 구독료 월 {summary.rawBaseMonthly.toLocaleString()}원
-                  </span>
-                </div>
-
-                {summary.hasMultiPhaseFeel ? (
-                  <div className="space-y-1 pt-0.5">
-                    {summary.phaseSegments.map((seg) => (
-                      <div
-                        key={`pv-seg-${seg.key}`}
-                        className="flex items-baseline justify-between gap-2 tabular-nums"
-                      >
-                        <span className="text-xs font-bold text-[#374151] dark:text-slate-300">
-                          {seg.startMonth}~{seg.endMonth}개월
-                        </span>
-                        <span className="text-lg sm:text-xl font-black text-[#E60012] dark:text-[#FF4D5A]">
-                          {seg.surplusFinalMonthly > 0
-                            ? `월 0원 (+${seg.surplusFinalMonthly.toLocaleString()}원 입금)`
-                            : `월 ${seg.effectiveFinalMonthly.toLocaleString()}원`}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex items-baseline justify-between gap-2 flex-wrap">
-                    <span className="text-2xl sm:text-[28px] font-black text-[#E60012] dark:text-[#FF4D5A] tabular-nums tracking-tight leading-none">
-                      {summary.isSurplusZone
-                        ? '월 0원'
-                        : `월 ${Math.max(0, summary.finalMonthlyFee).toLocaleString()}원`}
-                    </span>
-                    {summary.monthlySurplus > 0 && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#E60012] text-white text-[11px] font-extrabold tabular-nums whitespace-nowrap">
-                        +매월 {summary.monthlySurplus.toLocaleString()}원 초과 입금
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                <div className="text-[11.5px] font-semibold text-[#4B5563] dark:text-slate-300 tabular-nums break-keep">
-                  {summary.finalSubTotalFee < 0
-                    ? `약정 총액 기준 ${Math.abs(summary.finalSubTotalFee).toLocaleString()}원 플러스 혜택`
-                    : `약정 ${summary.periodLabel} 총 체감가 ${summary.finalSubTotalFee.toLocaleString()}원`}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-xl bg-[#F4F6F9] dark:bg-slate-800/80 px-3 py-2.5 min-w-0">
-                    <div className="text-[11px] font-bold text-[#4B5563] dark:text-slate-300">
-                      구독 월 체감가
-                    </div>
-                    {summary.hasMultiPhaseFeel ? (
-                      <div className="mt-1 space-y-0.5 tabular-nums">
-                        {summary.phaseSegments.map((seg) => (
-                          <div
-                            key={`hyb-pv-${seg.key}`}
-                            className="text-[11px] font-black text-[#E60012] dark:text-[#FF4D5A] leading-tight"
-                          >
-                            {seg.startMonth}~{seg.endMonth}M:{' '}
-                            {seg.surplusFinalMonthly > 0
-                              ? `0원(+${formatManwonClean(seg.surplusFinalMonthly)})`
-                              : `${seg.effectiveFinalMonthly.toLocaleString()}원`}
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="mt-1 text-base sm:text-lg font-black text-[#E60012] dark:text-[#FF4D5A] tabular-nums leading-tight">
-                        {summary.isSurplusZone
-                          ? '월 0원'
-                          : `월 ${Math.max(0, summary.finalMonthlyFee).toLocaleString()}원`}
-                      </div>
-                    )}
-                    <div className="mt-0.5 text-[10.5px] font-semibold text-[#6B7280] dark:text-slate-400 tabular-nums">
-                      {summary.monthlySurplus > 0
-                        ? `+월 ${summary.monthlySurplus.toLocaleString()}원 입금`
-                        : `원 구독료 월 ${summary.rawBaseMonthly.toLocaleString()}원`}
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl bg-[#F4F6F9] dark:bg-slate-800/80 px-3 py-2.5 min-w-0">
-                    <div className="text-[11px] font-bold text-[#4B5563] dark:text-slate-300">
-                      일반 최종 혜택가
-                    </div>
-                    <div className="mt-1 text-base sm:text-lg font-black text-[#131924] dark:text-white tabular-nums leading-tight">
-                      {summary.generalNetPrice.toLocaleString()}원
-                    </div>
-                    <div className="mt-0.5 text-[10.5px] font-semibold text-[#6B7280] dark:text-slate-400 tabular-nums">
-                      결제가 {summary.generalPayPrice.toLocaleString()}원
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-baseline justify-between gap-2 pt-0.5 flex-wrap">
-                  <div className="space-y-0.5">
-                    <div className="text-xs font-extrabold text-[#131924] dark:text-white">
-                      일반 + 구독 통합 최종 합계
-                    </div>
-                    <div className="text-[10.5px] font-medium text-[#6B7280] dark:text-slate-400 tabular-nums break-keep">
-                      {summary.finalSubTotalFee < 0
-                        ? `일반 ${summary.generalNetPrice.toLocaleString()}원 − 구독 초과입금 ${Math.abs(
-                            summary.finalSubTotalFee
-                          ).toLocaleString()}원`
-                        : `일반 ${summary.generalNetPrice.toLocaleString()}원 + 구독 총 체감 ${summary.finalSubTotalFee.toLocaleString()}원`}
-                    </div>
-                  </div>
-                  <span className="text-xl sm:text-2xl font-black text-[#E60012] dark:text-[#FF4D5A] tabular-nums ml-auto">
-                    {summary.hybridCombinedNetTotal.toLocaleString()}원
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* ② 월 어떻게 할인되나요? */}
-          <div className="space-y-2 pb-3.5 border-b border-[#E5E7EB] dark:border-slate-700/80">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-[#131924] dark:text-white">
-                월 할인 내역
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 space-y-3.5">
+          {/* ① 월 지원금을 크게 표시 */}
+          <div
+            data-testid="promo-preview-hero-support"
+            className="rounded-2xl bg-[#EFF6FF] dark:bg-blue-950/45 border-2 border-[#1D4ED8]/30 dark:border-blue-400/35 px-4 py-4 text-center space-y-1.5"
+          >
+            <div className="flex items-center justify-center gap-1.5 flex-wrap">
+              <span className="text-xs font-extrabold text-[#1E40AF] dark:text-blue-200">
+                월 지원금
               </span>
-              <span className="text-[11px] font-extrabold text-[#131924] dark:text-slate-200 tabular-nums">
-                매월 총 -{summary.totalMonthlyDiscount.toLocaleString()}원
+              <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-[#BFDBFE] dark:border-blue-500/40 text-[10.5px] font-extrabold text-[#1D4ED8] dark:text-blue-300">
+                {summary.includeCardBenefit && summary.monthlyCardDiscount > 0
+                  ? '프리드 지원금 + 제휴카드 혜택 합산'
+                  : '프리드 지원금 기준'}
               </span>
             </div>
-
-            <div className="space-y-1.5 text-xs">
-              <div className="flex items-center justify-between gap-2 text-[#4B5563] dark:text-slate-300">
-                <span className="font-semibold break-keep">
-                  원래 월 구독료 ({summary.subItemCount}품목)
-                </span>
-                <span className="font-bold text-[#131924] dark:text-white tabular-nums whitespace-nowrap">
-                  월 {summary.rawBaseMonthly.toLocaleString()}원
-                </span>
-              </div>
-
-              {summary.monthlyBaseReduction > 0 && (
-                <div className="flex items-center justify-between gap-2 text-[#374151] dark:text-slate-200">
-                  <span className="font-semibold break-keep">
-                    (-) 선납 · 즉시 · 5% 월 차감
-                  </span>
-                  <span className="font-extrabold text-[#131924] dark:text-white tabular-nums whitespace-nowrap">
-                    -월 {summary.monthlyBaseReduction.toLocaleString()}원
-                  </span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between gap-2 text-[#131924] dark:text-white">
-                <span className="font-bold break-keep">
-                  (-) {summary.comboLabel} 지원
-                  {summary.isPreed36On60Sub ? ' (1~36개월)' : ''}
-                </span>
-                <span className="font-black text-[#E60012] dark:text-[#FF4D5A] tabular-nums whitespace-nowrap">
-                  -월 {summary.monthlyPreedSupport.toLocaleString()}원
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 text-[#374151] dark:text-slate-200">
-                <span className="font-semibold break-keep flex items-center gap-1 flex-wrap">
-                  <span>
-                    (-){' '}
-                    {summary.hasActiveCard
-                      ? `${summary.cardName} (${summary.cardBenefitLabel}${
-                          summary.cardMinSpendShort
-                            ? ` · ${summary.cardMinSpendShort}`
-                            : ''
-                        })`
-                      : '제휴카드 할인'}
-                  </span>
-                  {summary.autoActivatedCard && (
-                    <span className="px-1.5 py-0.2 rounded bg-[#F4F6F9] dark:bg-slate-700 text-[#131924] dark:text-slate-100 text-[10px] font-extrabold whitespace-nowrap">
-                      실적충족 자동반영
-                    </span>
-                  )}
-                </span>
-                <span className="font-extrabold text-[#131924] dark:text-white tabular-nums whitespace-nowrap">
-                  {summary.hasActiveCard
-                    ? `-월 ${summary.monthlyCardDiscount.toLocaleString()}원`
-                    : '미적용'}
-                </span>
-              </div>
-
-              {summary.totalOneTimeSubCashback > 0 && (
-                <div className="flex items-center justify-between gap-2 text-[#4B5563] dark:text-slate-300 pt-0.5">
-                  <span className="font-semibold break-keep">
-                    (-) 추가 일시 캐시백 (총 체감가 반영)
-                  </span>
-                  <span className="font-bold text-[#131924] dark:text-white tabular-nums whitespace-nowrap">
-                    -{summary.totalOneTimeSubCashback.toLocaleString()}원
-                  </span>
-                </div>
-              )}
+            <div className="text-3xl sm:text-[34px] font-black text-[#E60012] dark:text-[#FF4D5A] tabular-nums tracking-tight leading-none py-0.5">
+              월 {displayMonthlySupport.toLocaleString()}원
+            </div>
+            <div className="text-[11px] font-bold text-[#374151] dark:text-slate-300 tabular-nums break-keep">
+              {summary.includeCardBenefit && summary.monthlyCardDiscount > 0
+                ? `${summary.planName} 지원 월 ${summary.monthlyPreedSupport.toLocaleString()}원 + ${summary.cardName} 월 ${summary.monthlyCardDiscount.toLocaleString()}원`
+                : `${summary.supportPeriodMonths}개월간 매월 ${summary.monthlyPreedSupport.toLocaleString()}원 지원`}
             </div>
           </div>
 
-          {/* ③ 내 돈 입금해서 모이는 돈 (만기 100% 환급 적립금) */}
-          <div className="rounded-xl bg-[#F4F6F9] dark:bg-slate-800/85 p-3.5 space-y-2.5">
-            <div className="flex items-baseline justify-between gap-2 flex-wrap">
-              <div>
-                <div className="text-xs font-extrabold text-[#131924] dark:text-white">
-                  내 돈 입금해 모이는 돈 (100% 환급)
-                </div>
-                <div className="text-[10.5px] font-medium text-[#4B5563] dark:text-slate-300 mt-0.5">
-                  {summary.maturityMonths}회 만기 해약 시 납입원금 전액 환급
-                </div>
+          {/* ② 총 적립된 목돈 금액 */}
+          <div
+            data-testid="promo-preview-lumpsum-box"
+            className="rounded-xl bg-[#F8FAFC] dark:bg-slate-800/85 border border-[#CBD5E1] dark:border-slate-700 px-4 py-3.5 flex items-center justify-between gap-3 flex-wrap"
+          >
+            <div className="space-y-0.5">
+              <div className="text-xs font-extrabold text-[#131924] dark:text-white">
+                총 적립된 목돈 금액
               </div>
-              <span className="text-xl sm:text-2xl font-black text-[#131924] dark:text-white tabular-nums ml-auto">
-                {formatMaturityManwon(summary.subMaturityRefund)}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-1.5 text-center">
-              <div className="rounded-lg bg-[#FDFEFF] dark:bg-slate-900/80 px-2 py-2 border border-[#E2E8F0] dark:border-slate-700">
-                <div className="text-[10px] font-semibold text-[#6B7280] dark:text-slate-400">
-                  1~{summary.depositMonths}회 입금
-                </div>
-                <div className="text-[11.5px] sm:text-xs font-extrabold text-[#131924] dark:text-white tabular-nums mt-0.5 whitespace-nowrap">
-                  월 {summary.monthlyDeposit.toLocaleString()}원
-                </div>
-              </div>
-              <div className="rounded-lg bg-[#FDFEFF] dark:bg-slate-900/80 px-2 py-2 border border-[#E2E8F0] dark:border-slate-700">
-                <div className="text-[10px] font-semibold text-[#6B7280] dark:text-slate-400">
-                  {summary.depositMonths + 1}~{summary.maturityMonths}회 거치
-                </div>
-                <div className="text-[11.5px] sm:text-xs font-extrabold text-[#131924] dark:text-white tabular-nums mt-0.5 whitespace-nowrap">
-                  월 0원
-                </div>
-              </div>
-              <div className="rounded-lg bg-[#FDFEFF] dark:bg-slate-900/80 px-2 py-2 border border-[#CBD5E1] dark:border-slate-600">
-                <div className="text-[10px] font-bold text-[#131924] dark:text-slate-200">
-                  {summary.maturityMonths}회 만기금
-                </div>
-                <div className="text-[11.5px] sm:text-xs font-black text-[#E60012] dark:text-[#FF4D5A] tabular-nums mt-0.5 whitespace-nowrap">
-                  {formatMaturityManwon(summary.subMaturityRefund)}
-                </div>
+              <div className="text-[11px] font-medium text-[#4B5563] dark:text-slate-300">
+                {summary.maturityMonths}회 만기 시 납입원금 100% 전액 환급
               </div>
             </div>
+            <div className="text-2xl sm:text-[26px] font-black text-[#131924] dark:text-white tabular-nums tracking-tight ml-auto">
+              {formatMaturityManwon(summary.subMaturityRefund)}
+            </div>
+          </div>
 
-            {summary.generalPreedMaturityRefund > 0 && (
-              <div className="pt-1 border-t border-[#E2E8F0] dark:border-slate-700 flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-[#4B5563] dark:text-slate-300 break-keep">
-                  일반구매 Hi프리드 만기금({formatMaturityManwon(summary.generalPreedMaturityRefund)}) 합산 시
+          {/* ③ 적립금 납부 기간 등 기본 상세 내역만 표시 */}
+          <div
+            data-testid="promo-preview-basic-details"
+            className="rounded-xl bg-[#F4F6F9] dark:bg-slate-800/60 border border-[#E2E8F0] dark:border-slate-700 p-3.5 space-y-2 text-xs"
+          >
+            <div className="text-xs font-extrabold text-[#131924] dark:text-white">
+              적립금 납부 기간 및 기본 상세 내역
+            </div>
+            <div className="divide-y divide-[#E2E8F0] dark:divide-slate-700/80">
+              <div className="py-1.5 flex items-center justify-between gap-2">
+                <span className="text-[#4B5563] dark:text-slate-300 font-semibold">
+                  적립금 납부 기간
                 </span>
-                <span className="font-black text-[#131924] dark:text-white tabular-nums whitespace-nowrap">
-                  총 {formatMaturityManwon(summary.combinedMaturityRefund)}
+                <span className="font-extrabold text-[#131924] dark:text-white tabular-nums">
+                  1~{summary.depositMonths}회 (월 {summary.monthlyDeposit.toLocaleString()}원)
                 </span>
               </div>
-            )}
+              <div className="py-1.5 flex items-center justify-between gap-2">
+                <span className="text-[#4B5563] dark:text-slate-300 font-semibold">
+                  거치 기간 (납부 없음)
+                </span>
+                <span className="font-extrabold text-[#131924] dark:text-white tabular-nums">
+                  {summary.depositMonths + 1}~{summary.maturityMonths}회 ({summary.deferMonths}회 · 월 0원)
+                </span>
+              </div>
+              <div className="py-1.5 flex items-center justify-between gap-2">
+                <span className="text-[#4B5563] dark:text-slate-300 font-semibold">
+                  만기 환급 시점
+                </span>
+                <span className="font-black text-[#1D4ED8] dark:text-blue-300 tabular-nums">
+                  {summary.maturityMonths}회 만기 100% 환급 ({formatMaturityManwon(summary.subMaturityRefund)})
+                </span>
+              </div>
+              <div className="py-1.5 flex items-center justify-between gap-2">
+                <span className="text-[#4B5563] dark:text-slate-300 font-semibold">
+                  지원금 지급 기간
+                </span>
+                <span className="font-extrabold text-[#131924] dark:text-white tabular-nums">
+                  {summary.supportPeriodMonths}개월간 매월 지원
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* 하단 버튼: 닫기(목록 유지) / 이 조건 선택 */}
         <div className="px-4 py-3 bg-[#FDFEFF] dark:bg-[#131C2E] border-t border-[#E5E7EB] dark:border-slate-700 grid grid-cols-2 gap-2 shrink-0">
           <button
             type="button"
@@ -1012,6 +903,9 @@ export const PreedPromotionPopupModal: React.FC<
       () => lottePlanContext?.cardUsageMode ?? 'use_card'
     );
 
+  const [includeCardBenefit, setIncludeCardBenefit] = useState<boolean>(false);
+  const [hasTouchedCardCheck, setHasTouchedCardCheck] = useState<boolean>(false);
+
   const [previewTarget, setPreviewTarget] = useState<{
     tier: HiPlusKey;
     count: number;
@@ -1023,6 +917,8 @@ export const PreedPromotionPopupModal: React.FC<
         resolveDefaultPromoTierKey(currentCounts, defaultTierForContext)
       );
       setActiveCardMode(lottePlanContext?.cardUsageMode ?? 'use_card');
+      setIncludeCardBenefit(false);
+      setHasTouchedCardCheck(false);
       setPreviewTarget(null);
     }
   }, [
@@ -1067,7 +963,31 @@ export const PreedPromotionPopupModal: React.FC<
   const plans = getPreedPromoPlans(variant);
   const brandTitle = variant === 'woongjin' ? 'Hi웅진플랜' : 'Hi구독플러스';
   const isWoongjin = variant === 'woongjin';
-  const hasPreviewSupport = !isWoongjin && Boolean(previewQuoteState);
+  const effectivePreviewState = useMemo(
+    () =>
+      previewQuoteState || {
+        quoteMode: 'subscription',
+        subscriptionPeriod:
+          supportPeriodMonths === 36 || supportPeriodMonths === 60
+            ? supportPeriodMonths
+            : 60,
+        hiPlusSupportPeriod:
+          supportPeriodMonths === 36 || supportPeriodMonths === 60
+            ? supportPeriodMonths
+            : 60,
+        items: [],
+      },
+    [previewQuoteState, supportPeriodMonths]
+  );
+  const hasPreviewSupport = !isWoongjin;
+  const resolvedCardBenefitMeta = useMemo(
+    () =>
+      resolvePromoAffiliateCardMonthlyBenefit(
+        effectivePreviewState,
+        previewCardFallback
+      ),
+    [effectivePreviewState, previewCardFallback]
+  );
 
   const isLottePlanApplied = lottePlanContext
     ? Boolean(lottePlanContext.isPlanApplied)
@@ -1089,14 +1009,21 @@ export const PreedPromotionPopupModal: React.FC<
   );
 
   const activePreviewSummary = useMemo(() => {
-    if (!hasPreviewSupport || !previewTarget || !previewQuoteState) return null;
+    if (!hasPreviewSupport || !previewTarget) return null;
     return simulatePreedPromoPreview({
-      quoteState: previewQuoteState,
+      quoteState: effectivePreviewState,
       tierKey: previewTarget.tier,
       count: previewTarget.count,
       fallbackCardSource: previewCardFallback,
+      includeCardBenefit,
     });
-  }, [hasPreviewSupport, previewTarget, previewQuoteState, previewCardFallback]);
+  }, [
+    hasPreviewSupport,
+    previewTarget,
+    effectivePreviewState,
+    previewCardFallback,
+    includeCardBenefit,
+  ]);
 
   const popupPlanMonthlyCharge = resolveLottePlanMonthlyCharge(
     lottePlanContext,
@@ -1130,6 +1057,16 @@ export const PreedPromotionPopupModal: React.FC<
     };
     if (isWoongjin) {
       onSelectCounts(next, { cardUsageMode: activeCardMode });
+    } else if (includeCardBenefit) {
+      onSelectCounts(next, {
+        includeCardBenefit: true,
+        autoActivateSubCard: true,
+      });
+    } else if (hasTouchedCardCheck) {
+      onSelectCounts(next, {
+        includeCardBenefit: false,
+        autoActivateSubCard: false,
+      });
     } else {
       onSelectCounts(next, {
         autoActivateSubCard: isHiPlusCardSpendMetCounts(next),
@@ -1188,7 +1125,7 @@ export const PreedPromotionPopupModal: React.FC<
               </span>
             </div>
             <h3 className="text-sm sm:text-base font-black text-[#111827] dark:text-white break-keep leading-snug">
-              {brandTitle} 72 · 90 · 108 월 혜택표
+              {isWoongjin ? `${brandTitle} 72 · 90 · 108 월 혜택표` : '구독 지원금 혜택'}
             </h3>
           </div>
           <button
@@ -1351,6 +1288,50 @@ export const PreedPromotionPopupModal: React.FC<
               );
             })}
           </div>
+
+          {!isWoongjin && (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={includeCardBenefit}
+              data-testid="toggle-add-affiliate-card-benefit"
+              onClick={() => {
+                setHasTouchedCardCheck(true);
+                setIncludeCardBenefit((prev) => !prev);
+              }}
+              className={`w-full px-3 py-2 rounded-xl border-2 flex items-center justify-between gap-2 text-left transition cursor-pointer ${
+                includeCardBenefit
+                  ? 'bg-[#EFF6FF] dark:bg-blue-950/55 border-[#1D4ED8] dark:border-blue-400 text-[#111827] dark:text-white'
+                  : 'bg-[#F8FAFC] dark:bg-slate-800/75 border-[#CBD5E1] dark:border-slate-700 text-[#374151] dark:text-slate-200 hover:border-[#1D4ED8]'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className={`w-4 h-4 rounded-[5px] border flex items-center justify-center shrink-0 transition ${
+                    includeCardBenefit
+                      ? 'bg-[#1D4ED8] border-[#1D4ED8] text-white'
+                      : 'bg-white dark:bg-slate-900 border-[#94A3B8] dark:border-slate-500'
+                  }`}
+                >
+                  {includeCardBenefit && <Check className="w-3 h-3 stroke-[3]" />}
+                </span>
+                <span className="text-xs sm:text-[13px] font-black break-keep">
+                  제휴카드 혜택 추가
+                </span>
+              </div>
+              <span
+                className={`text-[11px] font-extrabold tabular-nums whitespace-nowrap ${
+                  includeCardBenefit
+                    ? 'text-[#1D4ED8] dark:text-blue-300'
+                    : 'text-[#6B7280] dark:text-slate-400'
+                }`}
+              >
+                {includeCardBenefit
+                  ? `+월 ${resolvedCardBenefitMeta.monthlyCardDiscount.toLocaleString()}원 합산 표기 중`
+                  : '미체크 시 프리드 지원금만 표기'}
+              </span>
+            </button>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
             <span className="font-bold text-[#374151] dark:text-slate-300 break-keep">
@@ -1516,8 +1497,26 @@ export const PreedPromotionPopupModal: React.FC<
                     {/* 2열: 월 지원금 또는 롯데플랜 카드사용/미사용 맞춤 월 혜택 */}
                     <div className="text-right pr-1.5 sm:pr-3 tabular-nums tracking-tight min-w-0">
                       {!wjDisplay ? (
-                        <div className="text-xs sm:text-sm font-black text-[#1D4ED8] dark:text-blue-300 leading-tight whitespace-nowrap">
-                          월 {row.monthlySupport.toLocaleString()}원
+                        <div className="space-y-0.5">
+                          <div className="text-xs sm:text-sm font-black text-[#1D4ED8] dark:text-blue-300 leading-tight whitespace-nowrap">
+                            월{' '}
+                            {(
+                              row.monthlySupport +
+                              (includeCardBenefit
+                                ? resolvedCardBenefitMeta.monthlyCardDiscount
+                                : 0)
+                            ).toLocaleString()}
+                            원
+                          </div>
+                          {includeCardBenefit &&
+                            resolvedCardBenefitMeta.monthlyCardDiscount > 0 && (
+                              <div className="text-[10px] font-bold text-[#059669] dark:text-emerald-300 leading-tight whitespace-nowrap">
+                                프리드 {formatManwonClean(row.monthlySupport)} + 카드{' '}
+                                {formatManwonClean(
+                                  resolvedCardBenefitMeta.monthlyCardDiscount
+                                )}
+                              </div>
+                            )}
                         </div>
                       ) : wjDisplay.isWaiverOnly ? (
                         <div className="space-y-0.5">
@@ -1897,6 +1896,114 @@ export const PreedPromotionTriggerBanner: React.FC<
         isModifiedFromOrigin={isModifiedFromOrigin}
         onResetOrigin={onResetOrigin}
         lottePlanContext={lottePlanContext}
+        previewQuoteState={previewQuoteState}
+        previewCardFallback={previewCardFallback}
+      />
+    </>
+  );
+};
+
+export interface SubscriptionSupportFloatingButtonProps {
+  currentCounts?: Partial<HiPlusCounts> | null;
+  supportPeriodMonths?: number;
+  maxSelectableCount?: number;
+  onSelectCounts?: (
+    nextCounts: HiPlusCounts,
+    options?: PreedPromoSelectOptions
+  ) => void;
+  isLocked?: boolean;
+  isCustomerViewer?: boolean;
+  isModifiedFromOrigin?: boolean;
+  onResetOrigin?: () => void;
+  previewQuoteState?: Record<string, any> | null;
+  previewCardFallback?: PreedPromoCardFallbackSource | null;
+}
+
+export const SubscriptionSupportFloatingButton: React.FC<
+  SubscriptionSupportFloatingButtonProps
+> = ({
+  currentCounts,
+  supportPeriodMonths = 60,
+  maxSelectableCount = MAX_FREED_ACCOUNTS,
+  onSelectCounts,
+  isLocked = false,
+  isCustomerViewer = false,
+  isModifiedFromOrigin = false,
+  onResetOrigin,
+  previewQuoteState,
+  previewCardFallback,
+}) => {
+  const [isPopupOpen, setIsPopupOpen] = useState(false);
+  const [isScrolling, setIsScrolling] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let idleTimer: number | null = null;
+    const handleAnyScroll = () => {
+      setIsScrolling(true);
+      if (idleTimer !== null) {
+        window.clearTimeout(idleTimer);
+      }
+      idleTimer = window.setTimeout(() => {
+        setIsScrolling(false);
+      }, 180);
+    };
+    window.addEventListener('scroll', handleAnyScroll, {
+      passive: true,
+      capture: true,
+    });
+    return () => {
+      window.removeEventListener('scroll', handleAnyScroll, {
+        capture: true,
+      } as EventListenerOptions);
+      if (idleTimer !== null) {
+        window.clearTimeout(idleTimer);
+      }
+    };
+  }, []);
+
+  if (isLocked || !onSelectCounts) return null;
+
+  const effectiveMonths =
+    supportPeriodMonths === 36 ||
+    supportPeriodMonths === 48 ||
+    supportPeriodMonths === 60
+      ? supportPeriodMonths
+      : 60;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setIsPopupOpen(true)}
+        data-testid="floating-subscription-support-btn"
+        data-scrolling={isScrolling ? 'true' : 'false'}
+        aria-label="구독 지원금 혜택 열기"
+        className={`no-print fixed right-3.5 sm:right-5 bottom-24 sm:bottom-20 z-[58] rounded-2xl bg-[#E60012] hover:bg-[#C8000F] text-white border-2 border-white/90 dark:border-rose-300/70 shadow-[0_8px_24px_rgba(230,0,18,0.34)] flex items-center justify-center gap-1.5 font-black tracking-tight cursor-pointer origin-bottom-right transition-all duration-200 ${
+          isScrolling
+            ? 'scale-75 opacity-80 px-2.5 py-2 text-[11px]'
+            : 'scale-100 opacity-100 px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm'
+        }`}
+      >
+        <Sparkles
+          className={`shrink-0 text-rose-100 transition-all duration-200 ${
+            isScrolling ? 'w-3.5 h-3.5' : 'w-4 h-4'
+          }`}
+        />
+        <span className="whitespace-nowrap">구독 지원금</span>
+      </button>
+
+      <PreedPromotionPopupModal
+        isOpen={isPopupOpen}
+        onClose={() => setIsPopupOpen(false)}
+        variant="hiplus"
+        currentCounts={currentCounts}
+        supportPeriodMonths={effectiveMonths}
+        maxSelectableCount={maxSelectableCount}
+        onSelectCounts={onSelectCounts}
+        isCustomerViewer={isCustomerViewer}
+        isModifiedFromOrigin={isModifiedFromOrigin}
+        onResetOrigin={onResetOrigin}
         previewQuoteState={previewQuoteState}
         previewCardFallback={previewCardFallback}
       />
