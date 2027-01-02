@@ -25,7 +25,7 @@ import {
   calculateOnlinePriceComparison,
   inferApplianceVisualKind,
   inferProductSpecsFromModelAndCategory,
-  sanitizeHttpsProductImageUrl,
+  resolveProductImageRenderUrl,
   sanitizeProductSpecList,
 } from '../utils/productCatalogEnricher';
 
@@ -149,7 +149,7 @@ const ApplianceStudioThumbnailSvg: React.FC<{ kind: ProductVisualKind }> = ({
       return (
         <svg viewBox="0 0 64 64" className="w-11 h-11" aria-hidden="true">
           <rect x="19" y="7" width="26" height="50" rx="3.5" fill="#1E293B" stroke="#475569" strokeWidth="1.8" />
-          <rect x="22" y="10" width="20" height="44" rx="2" fill="#334155" />
+          <rect x="22" y="10" width="20" height="44" rx="2" fill="#33455" />
           <path d="M29 22 L32 19 L35 22 M32 19 L32 16" stroke="#E2E8F0" strokeWidth="1.6" fill="none" strokeLinecap="round" />
           <rect x="27" y="23" width="10" height="17" rx="2" fill="#94A3B8" opacity="0.55" />
         </svg>
@@ -229,22 +229,18 @@ const ProductItemVisualBox: React.FC<{
   visualKind: ProductVisualKind;
   alt: string;
 }> = ({ imageUrl, visualKind, alt }) => {
-  const cleanUrl = sanitizeHttpsProductImageUrl(imageUrl);
+  const renderSrc = resolveProductImageRenderUrl(imageUrl);
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
     setImgFailed(false);
-  }, [cleanUrl]);
-
-  const proxiedSrc = cleanUrl
-    ? `https://wsrv.nl/?url=${encodeURIComponent(cleanUrl)}&w=240&h=240&fit=contain&we&output=webp`
-    : '';
+  }, [renderSrc]);
 
   return (
     <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-[6px] bg-[#F4F6F9] dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700 flex items-center justify-center shrink-0 overflow-hidden p-1">
-      {cleanUrl && !imgFailed ? (
+      {renderSrc && !imgFailed ? (
         <img
-          src={proxiedSrc}
+          src={renderSrc}
           alt={alt}
           loading="lazy"
           referrerPolicy="no-referrer"

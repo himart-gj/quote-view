@@ -40,13 +40,28 @@ export function isMaskedModelString(rawModel?: string | null): boolean {
   return /\*{2,}/.test(String(rawModel || ''));
 }
 
+const DEFAULT_PRODUCT_IMAGE_API_ORIGIN = 'https://himart-gguk2.pages.dev';
+
 export function sanitizeHttpsProductImageUrl(rawUrl?: string | null): string {
   let u = String(rawUrl || '').trim();
   if (!u) return '';
+  const firstPartyRel = u.match(/^\/api\/product-images\/([a-f0-9]{16,64})(?:[/?#]|$)/i);
+  if (firstPartyRel) {
+    return `/api/product-images/${firstPartyRel[1].toLowerCase()}`;
+  }
   if (u.startsWith('//')) u = `https:${u}`;
   if (!/^https:\/\//i.test(u)) return '';
-  if (u.length > 360) return '';
-  if (/\.(svg|gif|ico)(\?|$)/i.test(u)) return '';
+  try {
+    const parsed = new URL(u);
+    const firstPartyAbs = parsed.pathname.match(/\/api\/product-images\/([a-f0-9]{16,64})\/?$/i);
+    if (firstPartyAbs) {
+      return `/api/product-images/${firstPartyAbs[1].toLowerCase()}`;
+    }
+  } catch {
+    return '';
+  }
+  if (u.length > 2048) return '';
+  if (/\.(svg|ico)(\?|$)/i.test(u)) return '';
   if (/logo|icon|banner|btn_|sprite|avatar|blank|noimg|no_image/i.test(u)) {
     return '';
   }
@@ -54,6 +69,22 @@ export function sanitizeHttpsProductImageUrl(rawUrl?: string | null): string {
     return u.split('?')[0];
   }
   return u;
+}
+
+export function resolveProductImageRenderUrl(rawUrl?: string | null): string {
+  const clean = sanitizeHttpsProductImageUrl(rawUrl);
+  if (!clean) return '';
+  if (clean.startsWith('/api/product-images/')) {
+    const host =
+      typeof window !== 'undefined' && window.location?.hostname
+        ? window.location.hostname.toLowerCase()
+        : '';
+    if (host.endsWith('github.io')) {
+      return `${DEFAULT_PRODUCT_IMAGE_API_ORIGIN}${clean}`;
+    }
+    return clean;
+  }
+  return clean;
 }
 
 export function sanitizeProductSpecList(rawSpecs?: unknown): string[] {

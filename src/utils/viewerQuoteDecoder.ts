@@ -761,11 +761,21 @@ function buildShortCodeCandidateEndpoints(shortCode: string): string[] {
   return Array.from(new Set(candidates));
 }
 
-export async function resolveShortCodeToken(shortCode: string): Promise<string | null> {
+export type ShortCodeResolveStatus = 'ok' | 'expired' | 'not_found' | 'invalid';
+
+export interface ShortCodeResolveOutcome {
+  status: ShortCodeResolveStatus;
+  token: string | null;
+}
+
+export async function resolveShortCodeOutcome(
+  shortCode: string
+): Promise<ShortCodeResolveOutcome> {
   const cleaned = String(shortCode || '').trim();
   if (!cleaned || !/^[A-Za-z0-9_-]{4,16}$/.test(cleaned) || typeof fetch === 'undefined') {
-    return null;
+    return { status: 'invalid', token: null };
   }
+  let sawJson404 = false;
   for (const endpoint of buildShortCodeCandidateEndpoints(cleaned)) {
     try {
       const res = await fetch(endpoint, {
@@ -774,41 +784,79 @@ export async function resolveShortCodeToken(shortCode: string): Promise<string |
         referrerPolicy: 'no-referrer',
         cache: 'no-store',
       });
-      if (res.status === 410 || res.status === 400) {
-        return null;
+      if (res.status === 410) {
+        return { status: 'expired', token: null };
+      }
+      if (res.status === 400) {
+        return { status: 'invalid', token: null };
+      }
+      const contentType = String(res.headers.get('content-type') || '').toLowerCase();
+      if (res.status === 404 && contentType.includes('json')) {
+        sawJson404 = true;
+        continue;
       }
       if (!res.ok) continue;
-      const contentType = String(res.headers.get('content-type') || '').toLowerCase();
       if (contentType && !contentType.includes('json')) {
         continue;
       }
       const data = await res.json();
       if (data && typeof data.token === 'string' && data.token.trim()) {
-        return data.token.trim();
+        return { status: 'ok', token: data.token.trim() };
       }
     } catch {
       // try next candidate endpoint (e.g., github.io static host -> Cloudflare Pages API)
     }
   }
-  return null;
+  return { status: sawJson404 ? 'not_found' : 'not_found', token: null };
 }
 
-export async function decodeQuoteFromCurrentUrl(
+export async function resolveShortCodeToken(shortCode: string): Promise<string | null> {
+  const out = await resolveShortCodeOutcome(shortCode);
+  return out.token;
+}
+
+export interface DecodedQuoteWithStatus {
+  status: 'ready' | 'expired' | 'not_found' | 'empty';
+  payload: SharedQuotePayload | null;
+}
+
+export async function decodeQuoteWithStatusFromCurrentUrl(
   urlQueryOrHash?: string
-): Promise<SharedQuotePayload | null> {
+): Promise<DecodedQuoteWithStatus> {
+  const resolveFromExtracted = async (extracted: {
+    shortCode?: string;
+    token?: string;
+  }): Promise<DecodedQuoteWithStatus> => {
+    if (extracted.shortCode) {
+      const outcome = await resolveShortCodeOutcome(extracted.shortCode);
+      if (outcome.status === 'expired') {
+        return { status: 'expired', payload: null };
+      }
+      if (outcome.token) {
+        const decoded = await decodeSharedQuoteToken(outcome.token);
+        if (decoded) return { status: 'ready', payload: decoded };
+      }
+      return { status: 'not_found', payload: null };
+    }
+    if (extracted.token) {
+      const decoded = await decodeSharedQuoteToken(extracted.token);
+      return decoded
+        ? { status: 'ready', payload: decoded }
+        : { status: 'not_found', payload: null };
+    }
+    return { status: 'empty', payload: null };
+  };
+
   if (typeof urlQueryOrHash === 'string' && urlQueryOrHash.trim()) {
     const t = urlQueryOrHash.trim();
     if (/^https?:\/\//i.test(t)) {
       try {
         const u = new URL(t);
-        const extracted = extractShareParamsFromLocation(u.search, u.hash, u.pathname);
-        if (extracted.shortCode) {
-          const resolvedTok = await resolveShortCodeToken(extracted.shortCode);
-          if (resolvedTok) return decodeSharedQuoteToken(resolvedTok);
-        }
-        return extracted.token ? decodeSharedQuoteToken(extracted.token) : null;
+        return resolveFromExtracted(
+          extractShareParamsFromLocation(u.search, u.hash, u.pathname)
+        );
       } catch {
-        return null;
+        return { status: 'not_found', payload: null };
       }
     }
     const extracted = t.startsWith('?')
@@ -818,25 +866,17 @@ export async function decodeQuoteFromCurrentUrl(
       : t.startsWith('/q/')
       ? extractShareParamsFromLocation('', '', t)
       : { token: t };
-    if (extracted.shortCode) {
-      const resolvedTok = await resolveShortCodeToken(extracted.shortCode);
-      if (resolvedTok) return decodeSharedQuoteToken(resolvedTok);
-    }
-    return extracted.token ? decodeSharedQuoteToken(extracted.token) : null;
+    return resolveFromExtracted(extracted);
   }
 
-  const loc = extractShareParamsFromLocation();
-  if (loc.shortCode) {
-    const resolvedTok = await resolveShortCodeToken(loc.shortCode);
-    if (resolvedTok) {
-      const decoded = await decodeSharedQuoteToken(resolvedTok);
-      if (decoded) return decoded;
-    }
-  }
-  if (loc.token) {
-    return decodeSharedQuoteToken(loc.token);
-  }
-  return null;
+  return resolveFromExtracted(extractShareParamsFromLocation());
+}
+
+export async function decodeQuoteFromCurrentUrl(
+  urlQueryOrHash?: string
+): Promise<SharedQuotePayload | null> {
+  const res = await decodeQuoteWithStatusFromCurrentUrl(urlQueryOrHash);
+  return res.payload;
 }
 
 export const decodeSharedQuoteFromLocation = decodeQuoteFromCurrentUrl;
