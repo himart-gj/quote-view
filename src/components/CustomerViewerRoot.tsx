@@ -42,7 +42,7 @@ import {
   syncActivePlanIntoGeneralPlans,
 } from '../types/proposal';
 import {
-  decodeQuoteFromCurrentUrl,
+  decodeQuoteWithStatusFromCurrentUrl,
   normalizeConsultantRoleTitle,
   SharedQuotePayload,
 } from '../utils/viewerQuoteDecoder';
@@ -2482,23 +2482,23 @@ export const CustomerShareQuoteView: React.FC<CustomerShareQuoteViewProps> = ({
 
 export const CustomerViewerRoot: React.FC = () => {
   const [payload, setPayload] = useState<SharedQuotePayload | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'empty'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'expired' | 'not_found' | 'empty'>('loading');
 
   useEffect(() => {
     let active = true;
 
     const load = async () => {
-      const decoded = await decodeQuoteFromCurrentUrl();
+      const outcome = await decodeQuoteWithStatusFromCurrentUrl();
       if (!active) return;
-      if (decoded) {
-        setPayload(decoded);
+      if (outcome.status === 'ready' && outcome.payload) {
+        setPayload(outcome.payload);
         setStatus('ready');
-        if (typeof document !== 'undefined' && decoded.consultant?.storeName) {
-          document.title = `${decoded.consultant.storeName} 맞춤 비교 견적서`;
+        if (typeof document !== 'undefined' && outcome.payload.consultant?.storeName) {
+          document.title = `${outcome.payload.consultant.storeName} 맞춤 비교 견적서`;
         }
       } else {
         setPayload(null);
-        setStatus('empty');
+        setStatus(outcome.status === 'ready' ? 'empty' : outcome.status);
       }
     };
 
@@ -2526,12 +2526,17 @@ export const CustomerViewerRoot: React.FC = () => {
     );
   }
 
-  if (!payload || status === 'empty') {
+  if (!payload || status !== 'ready') {
+    const isExpired = status === 'expired' || status === 'not_found';
     return (
       <div className="min-h-[100dvh] bg-[#F2F4F6] dark:bg-[#0B1120] text-[#191F28] dark:text-slate-100 flex flex-col items-center justify-center p-5 select-none">
         <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#131C2E] border border-[#D1D6DB] dark:border-slate-700/80 border-t-[4px] border-t-[#E60012] p-6 text-center shadow-[0_4px_20px_rgba(25,31,40,0.06)] space-y-4">
           <div className="w-11 h-11 mx-auto rounded-xl bg-[#191F28] dark:bg-slate-800 text-white flex items-center justify-center">
-            <ShieldCheck className="w-5 h-5 text-[#60A5FA]" />
+            {isExpired ? (
+              <Lock className="w-5 h-5 text-[#F87171]" />
+            ) : (
+              <ShieldCheck className="w-5 h-5 text-[#60A5FA]" />
+            )}
           </div>
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-1.5">
@@ -2541,10 +2546,22 @@ export const CustomerViewerRoot: React.FC = () => {
               <span className="text-xs font-extrabold text-[#4E5968] dark:text-slate-300">공식 맞춤 견적 뷰어</span>
             </div>
             <h1 className="text-base sm:text-lg font-black tracking-tight dark:text-white">
-              고객 전용 맞춤 견적 뷰어
+              {status === 'expired'
+                ? '열람 기간(180일)이 만료된 견적서입니다'
+                : status === 'not_found'
+                ? '만료되었거나 유효하지 않은 견적 링크입니다'
+                : '고객 전용 맞춤 견적 뷰어'}
             </h1>
             <p className="text-xs sm:text-sm text-[#4E5968] dark:text-slate-300 leading-relaxed font-medium break-keep">
-              문자(SMS) 또는 카카오톡으로 전달받으신 <strong>전용 견적 링크</strong>를 눌러 접속해 주세요.
+              {isExpired ? (
+                <>
+                  견적서 열람 유효기간(180일)이 지나 저장된 견적 데이터가 안전하게 자동 삭제되었습니다. 최신 혜택 견적이 필요하시면 담당 컨설턴트에게 새 링크를 요청해 주세요.
+                </>
+              ) : (
+                <>
+                  문자(SMS) 또는 카카오톡으로 전달받으신 <strong>전용 견적 링크</strong>를 눌러 접속해 주세요.
+                </>
+              )}
             </p>
           </div>
         </div>

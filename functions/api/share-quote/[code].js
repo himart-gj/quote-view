@@ -4,17 +4,15 @@
  *
  * [동작 방식]
  * 1) `env.DB` (통합앱 D1 `himart-gguk2-db` / `himart-gguk2-db-preview`)가 바인딩되어 있으면
- *    `gguk2_short_quotes` 테이블에서 직접 초저지연 조회 후 hit_count/last_opened_at을 갱신합니다.
- * 2) `env.DB`가 바인딩되지 않은 프리뷰 환경이라도 `env.QUOTE_API_UPSTREAM_ORIGIN`
+ *    `gguk2_short_quotes` 테이블에서 직접 초저지연 조회 후 hit_count/last_accessed_at_ms를 갱신합니다.
+ * 2) 열람 유효기간(180일)이 경과한 견적은 즉시 D1에서 자동 삭제하고 HTTP 410을 반환합니다.
+ * 3) `env.DB`가 바인딩되지 않은 환경이라도 `env.QUOTE_API_UPSTREAM_ORIGIN`
  *    (기본값 `https://himart-gguk2.pages.dev`)으로 안전하게 프록시 조회하여 무중단 동작합니다.
- *
- * [보안 규칙]
- * - 모든 응답에 `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow, noarchive`,
- *   `Cache-Control: private, no-store` 강제 부착.
  */
 
 const SHORT_CODE_REGEX = /^[A-Za-z0-9_-]{4,16}$/;
 const DEFAULT_UPSTREAM_ORIGIN = 'https://himart-gguk2.pages.dev';
+const MAX_QUOTE_RETENTION_MS = 180 * 24 * 60 * 60 * 1000; // 180일
 
 const BASE_QUOTE_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -32,6 +30,19 @@ function jsonQuoteResponse(status, payload) {
     status,
     headers: BASE_QUOTE_HEADERS,
   });
+}
+
+async function purgeExpiredShortQuotesInBoundD1(db, nowMs) {
+  const legacyCutoffMs = nowMs - MAX_QUOTE_RETENTION_MS;
+  await db
+    .prepare(
+      `DELETE FROM gguk2_short_quotes
+        WHERE (expires_at_ms IS NOT NULL AND expires_at_ms <= ?)
+           OR (expires_at_ms IS NULL AND created_at_ms <= ?)`
+    )
+    .bind(nowMs, legacyCutoffMs)
+    .run()
+    .catch(() => {});
 }
 
 async function resolveFromBoundD1(db, cleanCode, nowMs) {
@@ -53,15 +64,26 @@ async function resolveFromBoundD1(db, cleanCode, nowMs) {
     });
   }
 
-  if (row.expires_at_ms !== null && row.expires_at_ms !== undefined) {
-    const expMs = Number(row.expires_at_ms);
-    if (Number.isFinite(expMs) && expMs > 0 && expMs <= nowMs) {
-      return jsonQuoteResponse(410, {
-        ok: false,
-        code: 'SHORT_CODE_EXPIRED',
-        error: '만료된 견적 링크입니다.',
-      });
-    }
+  const createdMs = Number(row.created_at_ms) || 0;
+  const effectiveExpMs =
+    row.expires_at_ms !== null && row.expires_at_ms !== undefined && Number(row.expires_at_ms) > 0
+      ? Number(row.expires_at_ms)
+      : createdMs > 0
+      ? createdMs + MAX_QUOTE_RETENTION_MS
+      : nowMs + MAX_QUOTE_RETENTION_MS;
+
+  if (Number.isFinite(effectiveExpMs) && effectiveExpMs <= nowMs) {
+    await db
+      .prepare('DELETE FROM gguk2_short_quotes WHERE code = ?')
+      .bind(cleanCode)
+      .run()
+      .catch(() => {});
+    await purgeExpiredShortQuotesInBoundD1(db, nowMs);
+    return jsonQuoteResponse(410, {
+      ok: false,
+      code: 'SHORT_CODE_EXPIRED',
+      error: '열람 유효기간(180일)이 만료되어 삭제된 견적 링크입니다.',
+    });
   }
 
   await db
@@ -75,8 +97,9 @@ async function resolveFromBoundD1(db, cleanCode, nowMs) {
     .run()
     .catch(() => {});
 
-  const createdAtIso = Number(row.created_at_ms)
-    ? new Date(Number(row.created_at_ms)).toISOString()
+  const createdAtIso = createdMs ? new Date(createdMs).toISOString() : null;
+  const expiresAtIso = Number.isFinite(effectiveExpMs)
+    ? new Date(effectiveExpMs).toISOString()
     : null;
 
   return jsonQuoteResponse(200, {
@@ -84,6 +107,7 @@ async function resolveFromBoundD1(db, cleanCode, nowMs) {
     code: String(row.code),
     token: String(row.token),
     createdAt: createdAtIso,
+    expiresAt: expiresAtIso,
   });
 }
 
