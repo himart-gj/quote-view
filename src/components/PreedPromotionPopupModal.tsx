@@ -748,26 +748,26 @@ export const WoongjinPreedTrustModal: React.FC<
           <div className="grid grid-cols-1 gap-2">
             <div className="rounded-xl bg-[#F0F7FF] border border-[#BFDBFE] px-3.5 py-2.5 flex items-center justify-between gap-2">
               <span className="text-xs font-extrabold text-[#1E40AF] break-keep">
-                업계 1위 상조 선수금
+                업계 1위
               </span>
               <span className="text-sm sm:text-[15px] font-black text-[#1D4ED8] tabular-nums whitespace-nowrap">
-                2조 9,734억원
+                상조 선수금 2조 9,734억원
               </span>
             </div>
             <div className="rounded-xl bg-[#F0F7FF] border border-[#BFDBFE] px-3.5 py-2.5 flex items-center justify-between gap-2">
               <span className="text-xs font-extrabold text-[#1E40AF] break-keep">
-                자산총계
+                자산 3.2조
               </span>
               <span className="text-sm sm:text-[15px] font-black text-[#1D4ED8] tabular-nums whitespace-nowrap">
-                3조 2,823억원
+                자산총계 3조 2,823억원
               </span>
             </div>
             <div className="rounded-xl bg-[#F0F7FF] border border-[#BFDBFE] px-3.5 py-2.5 flex items-center justify-between gap-2">
               <span className="text-xs font-extrabold text-[#1E40AF] break-keep">
-                제1금융권 지급보증·예치
+                은행 8곳
               </span>
               <span className="text-sm sm:text-[15px] font-black text-[#1D4ED8] whitespace-nowrap">
-                제1금융권 8곳 지급보증·예치
+                제1금융권 지급보증·예치
               </span>
             </div>
           </div>
