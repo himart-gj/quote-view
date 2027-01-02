@@ -137,10 +137,17 @@ test('quote-view 고객 견적 뷰어: 구독·혼합 우측 하단 "구독 지�
       onClose: () => {},
     })
   );
-  assert.ok(trustHtml.includes('2조 9,734억원'));
-  assert.ok(trustHtml.includes('3조 2,823억원'));
-  assert.ok(trustHtml.includes('제1금융권 8곳 지급보증·예치'));
+  assert.ok(trustHtml.includes('업계 1위'));
+  assert.ok(trustHtml.includes('상조 선수금 2조 9,734억원'));
+  assert.ok(trustHtml.includes('자산 3.2조'));
+  assert.ok(trustHtml.includes('자산총계 3조 2,823억원'));
+  assert.ok(trustHtml.includes('은행 8곳'));
+  assert.ok(trustHtml.includes('제1금융권 지급보증·예치'));
   assert.ok(trustHtml.includes('선수금 보전 51% 약 1.5조원'));
+  assert.ok(!trustHtml.includes('누적회원 240만'));
+  assert.ok(!trustHtml.includes('240만 명'));
+  assert.ok(!trustHtml.includes('2.7조'));
+  assert.ok(!trustHtml.includes('제1금융권 8개 은행 선수금 예치'));
   assert.ok(trustHtml.includes('소비자만족지수 상조 부문 13년 연속 1위'));
   assert.ok(trustHtml.includes('폐업해도 이어지는 안전망, 내상조 그대로'));
   assert.ok(trustHtml.includes('https://mysangjo.or.kr'));
