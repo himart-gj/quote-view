@@ -425,28 +425,22 @@ export const HybridProposalSection: React.FC<HybridProposalSectionProps> = ({
         </div>
       </section>
 
-      {(!planState.hideSubPreed || isQuoteLocked) &&
-        (Boolean(onApplyHiPlusPromo) || isQuoteLocked) && (
-          <PreedPromotionTriggerBanner
-            variant="hiplus"
-            currentCounts={planState.hiPlusCounts}
-            supportPeriodMonths={
-              Number(subSummary.effectiveHiPlusPeriod) || representativePeriod
-            }
-            maxSelectableCount={
-              !planState.hideHiPreed
-                ? Math.max(0, MAX_FREED_ACCOUNTS - generalHiPreedAcc)
-                : MAX_FREED_ACCOUNTS
-            }
-            onSelectCounts={onApplyHiPlusPromo}
-            isLocked={isQuoteLocked}
-            isCustomerViewer={!isStaff}
-            isModifiedFromOrigin={isModifiedFromOrigin}
-            onResetOrigin={onResetOrigin}
-            previewQuoteState={planState}
-            previewCardFallback={previewCardFallback}
-          />
-        )}
+      {isQuoteLocked && (
+        <PreedPromotionTriggerBanner
+          variant="hiplus"
+          currentCounts={planState.hiPlusCounts}
+          supportPeriodMonths={
+            Number(subSummary.effectiveHiPlusPeriod) || representativePeriod
+          }
+          maxSelectableCount={
+            !planState.hideHiPreed
+              ? Math.max(0, MAX_FREED_ACCOUNTS - generalHiPreedAcc)
+              : MAX_FREED_ACCOUNTS
+          }
+          isLocked={true}
+          isCustomerViewer={!isStaff}
+        />
+      )}
 
       {isLottePlanQuote &&
         (!planState.hideSubPreed || isQuoteLocked) &&
