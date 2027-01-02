@@ -1613,25 +1613,19 @@ export const CustomerProposalSheet: React.FC<Record<string, any>> = ({
             </div>
           </div>
 
-          {(!simState.hideSubPreed || isQuoteLocked) &&
-            (Boolean(onApplyHiPlusPromo) || isQuoteLocked) && (
-              <PreedPromotionTriggerBanner
-                variant="hiplus"
-                currentCounts={simState.hiPlusCounts}
-                supportPeriodMonths={
-                  Number(subSummary.effectiveHiPlusPeriod) ||
-                  representativePeriod
-                }
-                maxSelectableCount={MAX_FREED_ACCOUNTS}
-                onSelectCounts={onApplyHiPlusPromo}
-                isLocked={Boolean(isQuoteLocked)}
-                isCustomerViewer={true}
-                isModifiedFromOrigin={Boolean(isModifiedFromOrigin)}
-                onResetOrigin={onResetOrigin}
-                previewQuoteState={simState}
-                previewCardFallback={previewCardFallback}
-              />
-            )}
+          {Boolean(isQuoteLocked) && (
+            <PreedPromotionTriggerBanner
+              variant="hiplus"
+              currentCounts={simState.hiPlusCounts}
+              supportPeriodMonths={
+                Number(subSummary.effectiveHiPlusPeriod) ||
+                representativePeriod
+              }
+              maxSelectableCount={MAX_FREED_ACCOUNTS}
+              isLocked={true}
+              isCustomerViewer={true}
+            />
+          )}
 
           {/* 2-B. 프로모션 버튼 직하단: 구독 구성 모델 및 개별 원 구독료 즉시 확인 (일반 견적서 STEP 1 대칭) */}
           <div className="space-y-1.5">
