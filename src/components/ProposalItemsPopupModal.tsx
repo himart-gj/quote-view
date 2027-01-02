@@ -149,7 +149,7 @@ const ApplianceStudioThumbnailSvg: React.FC<{ kind: ProductVisualKind }> = ({
       return (
         <svg viewBox="0 0 64 64" className="w-11 h-11" aria-hidden="true">
           <rect x="19" y="7" width="26" height="50" rx="3.5" fill="#1E293B" stroke="#475569" strokeWidth="1.8" />
-          <rect x="22" y="10" width="20" height="44" rx="2" fill="#33455" />
+          <rect x="22" y="10" width="20" height="44" rx="2" fill="#334155" />
           <path d="M29 22 L32 19 L35 22 M32 19 L32 16" stroke="#E2E8F0" strokeWidth="1.6" fill="none" strokeLinecap="round" />
           <rect x="27" y="23" width="10" height="17" rx="2" fill="#94A3B8" opacity="0.55" />
         </svg>
